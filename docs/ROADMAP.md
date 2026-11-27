@@ -135,7 +135,9 @@ This track has no remaining pending tasks.
 - 📋 **D363** (deps: —) **A source import can only add, so a file cannot overwrite the sources an instance already has** — Every import skips a source whose id or name exists, so making an environment match a file means deleting sources by hand first. → §LVI.1
 - 📋 **D364** (deps: D363) **No source API can say what an import would create, overwrite or remove before it writes** — A replacing import deletes what the file does not name, and the console cannot warn about it without a preview. → §LVI.2
 - 📋 **D365** (deps: —) **The DB, web-crawler and assets imports and the console's Import ZIP refuse a plain JSON file** — Only the AEM import reads a .json since D360, so the export.json the others write must be zipped again before it can go back in. → §LVI.3
-- 📋 **D366** (deps: D363, D364, D365) **The source lists cannot replace every source from a JSON file, nor warn that everything will be overwritten** — An operator syncing environments has only the adding import in the console, with no confirmation of what gets removed. → §LVI.4
+- 📋 **D366** (deps: D363, D364, D365, D367, D368) **The source lists offer overlapping imports, and none says which existing sources a file will replace** — An operator must guess between Import JSON, Import ZIP and a replacing import before picking a file. → §LVI.4
+- 📋 **D367** (deps: D363) **No source import updates the sources a file names while keeping the others** — An import either skips what exists or replaces the whole set, so syncing a few sources deletes unrelated ones or needs deletions by hand. → §LVI.5
+- 📋 **D368** (deps: —) **The server imports silently ignore the JSON a source page exports for a single source** — They read only the sources array of export.json, so a single-source file imports nothing and reports no error. → §LVI.6
 
 ## Done when — D351
 

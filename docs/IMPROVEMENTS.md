@@ -278,17 +278,54 @@ Build: the same `.json` branch in the three other exchange processes, and the ar
 input accepting `.zip,.json`. Same `{ "sources": [...] }` shape as `export.json`. Same
 change as Dumont 2026.2 DU11.
 
-### LVI.4 Replace-all import in the console (D366)
+### LVI.4 One import that warns before replacing (D366)
 
-With D363, D364 and D365 the server can replace every source of a connector type from
-one JSON file, but the source lists only offer Import ZIP (D362), which adds.
+The source lists (D362) offer Import ZIP, which adds and silently skips what exists, and
+the AEM list also keeps Import JSON (parsed in the browser, creates only the file's
+first source and duplicates an existing name). With D363 to D365 a third, replacing
+import would join them. An operator should not have to know which one fits before
+picking a file.
 
-Build: an "Import and replace all" action next to Import ZIP, through `useSourceArchive`
-and `SourceArchiveMenuItems`, in the AEM, DB and web-crawler lists, and in the assets
-list, which has no archive actions yet. Picking a `.json` or `.zip` calls the dry run
-first and opens a destructive confirmation dialog that says plainly that every existing
-source of this type will be overwritten or removed, and lists what the dry run returned:
-how many are created, overwritten and removed, with the removed names spelled out. An
-invalid name blocks the confirm button. Confirming calls `mode=replace` and reloads the
-list; cancelling writes nothing. Import ZIP keeps adding only. Strings in en and pt, and
-a case in `test/source-archive.test.tsx`. Same change as Dumont 2026.2 DU12.
+Build: one Import action per list (AEM, DB, web-crawler, and assets, which has no
+archive actions yet) through `useSourceArchive` and `SourceArchiveMenuItems`. Picking a
+zip or JSON runs the `merge` dry run (D367, D364). With nothing to overwrite it imports
+at once and reports how many were created. Otherwise a dialog lists the sources to
+create and, highlighted by name, the ones that will be replaced, and asks to confirm. An
+unchecked option "Also delete the sources not in the file (N)" switches the confirm to
+`replace` (D363) and lists those names in red. Invalid names block the confirm. Import
+JSON and the separate Import ZIP leave the list menus; the source page's own
+Import/Export JSON stays. Strings in en and pt, and a case in
+`test/source-archive.test.tsx`. Same change as Dumont 2026.2 DU12 and DU16 together.
+
+### LVI.5 Import that merges by name (D367)
+
+The source imports have two modes once D363 lands: `add` skips every source whose id or
+name exists, and `replace` makes the file the whole set, deleting what it does not name.
+The common case sits between them: bring sources from another environment and update the
+ones that already exist here, leaving the rest alone. Today that takes either a replace,
+which deletes unrelated sources, or deleting the stale ones by hand before an add.
+
+Build: a third mode, `merge`, on the AEM, DB, web-crawler and assets imports. A source
+whose name matches one in the file is replaced by the file's version (deleted and
+recreated under the same name, as D363 does; history is keyed by name); a new name is
+created; an existing source the file does not name is kept. Same transaction and refusal
+rules as `replace`: invalid names refuse the whole file before anything is written.
+`dryRun=true` (D364) answers for `merge` too, with `remove` always empty, reusing
+`DumSourceReplacePlan` so the preview and the write match by the same code.
+
+Same change as Dumont 2026.2 DU14.
+
+### LVI.6 Imports detect the file's shape (D368)
+
+The server imports read only the `{ "sources": [...] }` shape of `export.json`. The JSON
+a source page's Export writes for a single source (`exportSourceToJson` in
+`source-import-export.ts`) is accepted by the console's list-page Import JSON, which
+parses it in the browser, but sent to `POST .../import` it maps to no sources and
+nothing is imported, with no error.
+
+Build: each exchange process detects the upload's shape before importing: a zip (by its
+content, not only the extension), an `export.json` with `sources`, or a single source
+object, which is wrapped as a one-source exchange. A JSON that is none of these refuses
+with 400 and says which shapes are accepted, in every mode including the dry run.
+
+Same change as Dumont 2026.2 DU15.
