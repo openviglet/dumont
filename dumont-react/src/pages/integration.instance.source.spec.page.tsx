@@ -37,6 +37,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 const SE_FIELD_TYPES = [
   "INT", "LONG", "STRING", "TEXT", "ARRAY", "DATE", "BOOL", "FLOAT", "DOUBLE", "CURRENCY",
+  "DATE_RANGE",
 ] as const;
 
 const emptySpec: TurIntegrationAemAttributeSpec = {

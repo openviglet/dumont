@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -49,6 +50,9 @@ import com.viglet.dumont.connector.plugin.aem.persistence.model.DumAemSourceAttr
 import com.viglet.dumont.connector.plugin.aem.persistence.model.DumAemSourceLocalePath;
 import com.viglet.dumont.connector.plugin.aem.persistence.model.DumAemTargetAttribute;
 import com.viglet.dumont.connector.plugin.aem.persistence.repository.DumAemSourceRepository;
+
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.datatype.hibernate7.Hibernate7Module;
 
 @DataJpaTest
 @EntityScan(basePackages = "com.viglet.dumont.connector.plugin.aem.persistence.model")
@@ -71,7 +75,10 @@ class DumAemSourceApiIT {
     private DumAemSourceRepository sourceRepository;
 
     @Autowired
-    private jakarta.persistence.EntityManager entityManager;
+    private TestEntityManager entityManager;
+
+    /** Same module the connector app registers (DumConnectorApplication). */
+    private final JsonMapper jsonMapper = JsonMapper.builder().addModule(new Hibernate7Module()).build();
 
     @Nested
     @DisplayName("Create (POST) Tests")
@@ -287,6 +294,183 @@ class DumAemSourceApiIT {
             assertEquals("http://author.invalid:4502", all.get(0).getEndpoint());
             assertTrue(all.get(0).getModels().isEmpty(), "the file's source carries no models, so none survive");
         }
+    }
+
+    @Nested
+    @DisplayName("Model mapping preservation (UI round-trip) Tests")
+    class ModelMappingPreservationTests {
+
+        @Test
+        @DisplayName("GET should serialize model targetAttrs and sourceAttrs")
+        void shouldSerializeModelHierarchyOnGet() {
+            DumAemSource saved = api.dumAemSourceAdd(newWkndSource());
+            flushAndClear();
+
+            String json = jsonMapper.writeValueAsString(api.dumAemSourceGet(saved.getId()));
+            DumAemSource fromJson = jsonMapper.readValue(json, DumAemSource.class);
+
+            DumAemPluginModel model = fromJson.getModels().iterator().next();
+            assertNotNull(model.getTargetAttrs(), "targetAttrs must not be serialized as null");
+            DumAemTargetAttribute tags = model.getTargetAttrs().iterator().next();
+            assertNotNull(tags.getSourceAttrs(), "sourceAttrs must not be serialized as null");
+            assertEquals(CQ_TAGS, tags.getSourceAttrs().iterator().next().getName());
+        }
+
+        @Test
+        @DisplayName("Should keep cq:tags mapping after a GET -> JSON -> PUT round-trip")
+        void shouldKeepMappingAfterJsonRoundTrip() {
+            DumAemSource saved = api.dumAemSourceAdd(newWkndSource());
+            flushAndClear();
+
+            String json = jsonMapper.writeValueAsString(api.dumAemSourceGet(saved.getId()));
+            flushAndClear();
+            DumAemSource payload = jsonMapper.readValue(json, DumAemSource.class);
+            payload.setName("WKND-Renamed");
+
+            ResponseEntity<DumAemSource> response = api.dumAemSourceUpdate(saved.getId(), payload);
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            flushAndClear();
+
+            assertCqTagsMapping(saved.getId());
+        }
+
+        @Test
+        @DisplayName("Should create a new attribute spec sent by the console with id \"\"")
+        void shouldCreateAttributeSpecSentWithBlankId() {
+            DumAemSource saved = api.dumAemSourceAdd(newWkndSource());
+            flushAndClear();
+
+            // What the spec page does: GET the source, append its emptySpec (id: "") and PUT it back.
+            tools.jackson.databind.node.ObjectNode payloadJson = (tools.jackson.databind.node.ObjectNode) jsonMapper
+                    .readTree(jsonMapper.writeValueAsString(api.dumAemSourceGet(saved.getId())));
+            flushAndClear();
+            payloadJson.putArray("attributeSpecifications").addObject()
+                    .put("id", "")
+                    .put("name", "periodOfClasses")
+                    .put("type", "DATE_RANGE")
+                    .put("multiValued", true);
+            DumAemSource payload = jsonMapper.treeToValue(payloadJson, DumAemSource.class);
+
+            ResponseEntity<DumAemSource> response = api.dumAemSourceUpdate(saved.getId(), payload);
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            flushAndClear();
+
+            DumAemSource fromDb = sourceRepository.findById(saved.getId()).orElseThrow();
+            assertEquals(1, fromDb.getAttributeSpecifications().size());
+            var spec = fromDb.getAttributeSpecifications().iterator().next();
+            assertFalse(spec.getId().isBlank(), "a blank id must be replaced by a generated UUID");
+            assertEquals("periodOfClasses", spec.getName());
+            assertEquals(com.viglet.turing.commons.se.field.TurSEFieldType.DATE_RANGE, spec.getType());
+        }
+
+        @Test
+        @DisplayName("Should keep persisted targetAttrs when a model is sent with targetAttrs = null")
+        void shouldKeepTargetAttrsWhenModelSentWithNull() {
+            DumAemSource saved = api.dumAemSourceAdd(newWkndSource());
+            flushAndClear();
+            DumAemPluginModel persistedModel = sourceRepository.findById(saved.getId()).orElseThrow()
+                    .getModels().iterator().next();
+            flushAndClear();
+
+            DumAemPluginModel modelWithoutTargets = DumAemPluginModel.builder()
+                    .id(persistedModel.getId())
+                    .type("cq:Page")
+                    .className("com.example.ModelJson")
+                    .targetAttrs(null)
+                    .build();
+            DumAemSource payload = DumAemSource.builder()
+                    .name("WKND")
+                    .models(new HashSet<>(List.of(modelWithoutTargets)))
+                    .build();
+
+            ResponseEntity<DumAemSource> response = api.dumAemSourceUpdate(saved.getId(), payload);
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            flushAndClear();
+
+            DumAemPluginModel model = assertCqTagsMapping(saved.getId());
+            assertEquals("com.example.ModelJson", model.getClassName(), "model scalars must still be updated");
+        }
+
+        @Test
+        @DisplayName("Should keep persisted sourceAttrs when a target attr is sent with sourceAttrs = null")
+        void shouldKeepSourceAttrsWhenTargetAttrSentWithNull() {
+            DumAemSource saved = api.dumAemSourceAdd(newWkndSource());
+            flushAndClear();
+            DumAemPluginModel persistedModel = sourceRepository.findById(saved.getId()).orElseThrow()
+                    .getModels().iterator().next();
+            DumAemTargetAttribute persistedTarget = persistedModel.getTargetAttrs().iterator().next();
+            String modelId = persistedModel.getId();
+            String targetId = persistedTarget.getId();
+            flushAndClear();
+
+            DumAemTargetAttribute targetWithoutSources = DumAemTargetAttribute.builder()
+                    .id(targetId)
+                    .name("tags")
+                    .sourceAttrs(null)
+                    .build();
+            DumAemPluginModel model = DumAemPluginModel.builder()
+                    .id(modelId)
+                    .type("cq:Page")
+                    .targetAttrs(new HashSet<>(List.of(targetWithoutSources)))
+                    .build();
+            DumAemSource payload = DumAemSource.builder()
+                    .name("WKND")
+                    .models(new HashSet<>(List.of(model)))
+                    .build();
+
+            ResponseEntity<DumAemSource> response = api.dumAemSourceUpdate(saved.getId(), payload);
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            flushAndClear();
+
+            assertCqTagsMapping(saved.getId());
+        }
+
+        @Test
+        @DisplayName("Should clear targetAttrs when a model is sent with an empty list")
+        void shouldClearTargetAttrsWhenModelSentWithEmptyList() {
+            DumAemSource saved = api.dumAemSourceAdd(newWkndSource());
+            flushAndClear();
+            String modelId = sourceRepository.findById(saved.getId()).orElseThrow()
+                    .getModels().iterator().next().getId();
+            flushAndClear();
+
+            DumAemPluginModel model = DumAemPluginModel.builder()
+                    .id(modelId)
+                    .type("cq:Page")
+                    .targetAttrs(new HashSet<>())
+                    .build();
+            DumAemSource payload = DumAemSource.builder()
+                    .name("WKND")
+                    .models(new HashSet<>(List.of(model)))
+                    .build();
+
+            api.dumAemSourceUpdate(saved.getId(), payload);
+            flushAndClear();
+
+            DumAemPluginModel fromDb = sourceRepository.findById(saved.getId()).orElseThrow()
+                    .getModels().iterator().next();
+            assertEquals(modelId, fromDb.getId());
+            assertTrue(fromDb.getTargetAttrs().isEmpty(), "an explicit empty list must still clear the mapping");
+        }
+
+        private DumAemPluginModel assertCqTagsMapping(String sourceId) {
+            DumAemSource fromDb = sourceRepository.findById(sourceId).orElseThrow();
+            assertEquals(1, fromDb.getModels().size());
+            DumAemPluginModel model = fromDb.getModels().iterator().next();
+            assertEquals(1, model.getTargetAttrs().size(), "tags target attr must be preserved");
+            DumAemTargetAttribute tags = model.getTargetAttrs().iterator().next();
+            assertEquals("tags", tags.getName());
+            assertEquals(1, tags.getSourceAttrs().size(), "cq:tags source attr must be preserved");
+            DumAemSourceAttribute source = tags.getSourceAttrs().iterator().next();
+            assertEquals(CQ_TAGS, source.getName());
+            assertEquals(CONTENT_TAGS_CLASS, source.getClassName());
+            return model;
+        }
+    }
+
+    private void flushAndClear() {
+        entityManager.flush();
+        entityManager.clear();
     }
 
     @Nested

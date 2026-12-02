@@ -3,6 +3,7 @@ import {
     AlignLeft,
     Binary,
     Calendar,
+    CalendarRange,
     CheckCircle2,
     CircleDollarSign,
     CircleDot,
@@ -47,6 +48,12 @@ const typeConfig = {
         icon: CircleDollarSign,
         className:
             "bg-teal-200 text-teal-900 border-teal-300 dark:bg-teal-900/60 dark:text-teal-100 dark:border-teal-700",
+    },
+    DATE_RANGE: {
+        label: "Date Range",
+        icon: CalendarRange,
+        className:
+            "bg-fuchsia-200 text-fuchsia-900 border-fuchsia-300 dark:bg-fuchsia-900/60 dark:text-fuchsia-100 dark:border-fuchsia-700",
     },
     STRING: {
         label: "String",
