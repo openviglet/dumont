@@ -329,3 +329,30 @@ object, which is wrapped as a one-source exchange. A JSON that is none of these 
 with 400 and says which shapes are accepted, in every mode including the dry run.
 
 Same change as Dumont 2026.2 DU15.
+
+## LVII Academic repositories as sources (DSpace, OAI-PMH)
+
+### LVII.1 First OAI-PMH run with zero records (D369)
+
+Found in fespsp-base FB111 (tools/dumont), image a529c9d: a catalog source on the FESPSP
+DSpace 9.2 (`oaiPmhProfile: dspace`, `dspaceRestUrl`, full text on), first run via `GET
+/api/v2/catalog/source/{id}/indexAll`.
+
+The run ended in one second. Nothing was sent, the run record has no warning or note,
+and the source row now carries `oaiPmhWatermark: 2026-12-07T21:15:03Z`.
+
+The repository answers `noRecordsMatch` to every `ListRecords` and `ListIdentifiers`.
+`Identify` and `ListSets` answer, and the REST API reports 246 public items. On DSpace
+7+, that means the OAI core was never filled (`dspace oai import`).
+
+DumOaiPmhSource (~line 495) reads `noRecordsMatch` as an empty, complete harvest and
+stores the watermark. On a first run, that hides a broken repository as success. Once
+the repository is fixed, the next run asks `from=` the watermark's day, and older items
+are never listed.
+
+What Dumont should do:
+- A first or D341-full run that lists zero records warns in the run record. Under the dspace profile, the warning compares with the REST item count and names `dspace oai import`.
+- That run does not store the watermark.
+- The source API can clear the watermark (PUT with `oaiPmhWatermark: null`, or a reset action).
+
+Workaround: none. FB111 waits on the repository.

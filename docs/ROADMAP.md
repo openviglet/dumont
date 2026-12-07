@@ -119,6 +119,8 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
+- 📋 **D369** (deps: —) **A first OAI-PMH run that lists zero records (noRecordsMatch) ends as success with no warning and stores the watermark** — A repository with an empty OAI index looks harvested, and after it is fixed every item older than the watermark is never listed. → §LVII.1
+
 ## Track D — Adoption & authoring
 
 ## Track V — Document text extraction for downstream processing
