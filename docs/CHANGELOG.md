@@ -833,6 +833,8 @@
 
 ## Track V — Document text extraction for downstream processing
 
+- **D356** — DumTextExtractor.extractPages returns a PDF one page at a time, numbered and marked text layer, OCR or none, under the same caps; a format with no pages is one page.
+
 ## Track W — Enrichment by external services
 
 ## Track X — Source configuration moves between instances

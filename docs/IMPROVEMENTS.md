@@ -148,35 +148,6 @@ trail the site and the 2026.3 line.
 Consumers that classify documents or extract fields from them need text page by page and
 OCR spent only where a page has no text layer.
 
-### LIII.1 Text extraction loses page boundaries (D356)
-
-Met while designing a document classification service that receives files through the
-assets connector and needs text page by page. Search has the same need: a hit that cites
-the page it was found on.
-
-`DumTextExtractor.extract(...)` (connector-commons, D315) returns one `Extraction` whose
-`text` is the whole document as a single string from Tika's `BodyContentHandler`. Page
-boundaries are gone by then, so a consumer cannot:
-
-- send only the first pages of a long contract to a classifier;
-- cite the page a value was read from, which grounding a field requires;
-- run OCR only on the pages that have no text layer (see the OCR line in this track);
-- report per-page outcome (text layer, OCR'd, empty, failed).
-
-Expected: an opt-in page mode, e.g. `extractPages(Path)` returning `List<Page>(number,
-text, source = TEXT_LAYER | OCR | NONE, ocrConfidence)` plus the document-level
-`Outcome`. Tika's PDF parser already emits a `<div class="page">` per page through the
-XHTML SAX stream, so a page-aware content handler can split there; Office formats can
-stay a single page. The current `extract` stays as it is for indexing.
-
-OCR text must land in its page. Today `DumFileUtils` (assets-commons, ~150-173) collects
-each embedded image's OCR through its own `EmbeddedDocumentExtractor` and puts it ahead
-of the body, so page mode takes OCR from Tika's page strategy (D357), not from that
-collector.
-
-No workaround written yet: the consumer waits on this line rather than parse PDFs with
-its own PDFBox copy.
-
 ### LIII.2 OCR is not decided per page (D357)
 
 Met while designing a document classification service that reads large folders of
@@ -447,3 +418,20 @@ already clears it when the binding changes.
 
 Tests: zero records with no `from` gives a note and no watermark; the same with `from`
 set advances it silently.
+
+## LVIII Releases and links match what the site describes
+
+### LVIII.1 Dependency versions in the docs drift from the build (D373)
+
+The root `pom.xml` sets `tika.version` to 4.2.0, while the end-user docs state Apache
+Tika 3.2.3 in two places: the components table of `architecture.md` (~163) and the tech
+stack table of `developer-guide.md` (~20). A developer reading them looks up the wrong
+Tika API, and an operator checking which formats and OCR behaviour to expect reads
+release notes two major versions old.
+
+Build: correct both tables to the version the build uses. Better, stop stating a patch
+version that drifts on every dependency bump: say "Apache Tika 4" in prose, or have the
+site build read `tika.version` from the root `pom.xml`, the way the site already derives
+other facts from the repository. Check the other dependency versions those two tables
+name (Spring Boot, Java, React) against the build in the same pass, since they drift for
+the same reason.

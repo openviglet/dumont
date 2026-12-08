@@ -117,6 +117,8 @@ This track has no remaining pending tasks.
 
 ## Track T — Releases and links match what the site describes
 
+- 📋 **D373** (deps: —) **The docs name Apache Tika 3.2.3 while the build uses Tika 4.2.0** — Developers and operators reading the architecture and developer guide look up an API and format behaviour two major versions old. → §LVIII.1
+
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
 - 📋 **D369** (deps: —) **A first OAI-PMH run that lists zero records (noRecordsMatch) ends as success with no warning and stores the watermark** — A broken repository looks harvested, and on Solr or Elasticsearch, which cannot report an inventory, items older than the watermark are then never listed. → §LVII.1
@@ -125,7 +127,6 @@ This track has no remaining pending tasks.
 
 ## Track V — Document text extraction for downstream processing
 
-- 📋 **D356** (deps: —) **DumTextExtractor returns one string per document, so a consumer cannot tell which page a passage came from** — Classifiers and field extractors cannot send only the pages they need, cite a page as evidence, or OCR pages one by one. → §LIII.1
 - 📋 **D357** (deps: —) **The assets connector OCRs every embedded image in every PDF, including born-digital pages that already have text** — Bulk runs over contracts and invoices spend most of their time on OCR that adds nothing, and scanned pages cost the same as digital ones. → §LIII.2
 
 ## Track W — Enrichment by external services

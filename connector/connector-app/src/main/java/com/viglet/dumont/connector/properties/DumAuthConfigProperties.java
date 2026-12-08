@@ -39,7 +39,7 @@ public class DumAuthConfigProperties {
     private String keycloakAdminId;
     private DumAuthenticationProperty authentication = new DumAuthenticationProperty();
     /**
-     * Client Silos isolation (Viglet Cloud C051). When set (e.g. {@code vilt}),
+     * Client Silos isolation (Viglet Cloud C051). When set (e.g. {@code acme}),
      * this instance is a dedicated per-client silo and only admits logins/tokens
      * whose {@code viglet_client} claim equals this value; any other client (or no
      * claim) is rejected. Blank/unset (default) = shared instance, no restriction.

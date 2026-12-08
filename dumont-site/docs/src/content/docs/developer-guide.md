@@ -162,6 +162,27 @@ public interface DumConnectorPlugin {
 }
 ```
 
+#### Reading a Document Page by Page
+
+`DumTextExtractor` (in `connector-commons`) is the Apache Tika extraction every connector uses
+to turn a file into text. `extract(...)` returns the whole document as one string, which is what
+indexing needs. When your code needs to know where a passage sits, to send only the first pages
+of a long contract to a classifier or to cite the page a value was read from, call
+`extractPages(...)` instead:
+
+```java
+DumTextExtractor.PagedExtraction paged = DumTextExtractor.withDefaults().extractPages(path);
+for (DumTextExtractor.Page page : paged.pages()) {
+    // page.number() counts from 1; page.source() is TEXT_LAYER, OCR or NONE
+}
+```
+
+A PDF comes back one `Page` per page. A page with no text layer and no OCR reads as `NONE`, and
+a page whose text Tika produced by OCR reads as `OCR`. Formats with no pages (Office documents,
+plain text) come back as a single page. The byte and character caps work as they do for
+`extract(...)`; the character cap counts across all pages, and `outcome()` is `TRUNCATED` when it
+cut the document. `paged.text()` joins the pages in order.
+
 #### Creating a Custom Indexing Plugin
 
 Implement the `DumIndexingPlugin` interface:

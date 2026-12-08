@@ -21,6 +21,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
 import java.util.function.Consumer;
 
 import org.apache.tika.exception.TikaException;
@@ -31,7 +35,10 @@ import org.apache.tika.parser.AutoDetectParser;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.Parser;
 import org.apache.tika.sax.BodyContentHandler;
+import org.xml.sax.Attributes;
+import org.xml.sax.ContentHandler;
 import org.xml.sax.SAXException;
+import org.xml.sax.helpers.DefaultHandler;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -52,6 +59,15 @@ import lombok.extern.slf4j.Slf4j;
  * <p>
  * Which formats parse is whatever Tika parser modules are on the classpath: connector-commons
  * brings the PDF one; a module that reads Office files or runs OCR adds those itself.
+ *
+ * <p>
+ * <strong>Pages</strong> (roadmap <strong>D356</strong>). {@link #extractPages(Path)} keeps the
+ * page boundaries {@link #extract(Path)} drops: a PDF comes back one {@link Page} per page, so a
+ * consumer can read only the first pages, cite the page a value came from, or see which pages
+ * had no text layer. The split follows the {@code <div class="page">} Tika's PDF parser emits;
+ * text Tika's own OCR wrote inside a page ({@code <div class="ocr">}) marks it
+ * {@link PageSource#OCR}. A format with no page structure (Office, plain text) is one page. The
+ * character cap counts across pages, and the caps and outcomes are the same as {@code extract}.
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
@@ -141,32 +157,97 @@ public final class DumTextExtractor {
 
     private Extraction parse(TikaInputStream stream, Metadata metadata, Consumer<ParseContext> perCall,
             Bounded bounded) {
+        BodyContentHandler handler = new BodyContentHandler(maxChars);
+        Outcome outcome = run(stream, handler, metadata, perCall, bounded);
+        return new Extraction(outcome.read() ? handler.toString() : "", metadata, outcome);
+    }
+
+    /** Extracts a file page by page, refusing it up front when it is larger than the byte cap. */
+    public PagedExtraction extractPages(Path file) {
+        return extractPages(file, new Metadata(), context -> {
+        });
+    }
+
+    /**
+     * Extracts a file page by page into {@code metadata}.
+     *
+     * @param perCall applied to this call's parse context after the extractor's own setup
+     */
+    public PagedExtraction extractPages(Path file, Metadata metadata, Consumer<ParseContext> perCall) {
+        try {
+            long size = Files.size(file);
+            if (size > maxBytes) {
+                log.info("Not extracting {}: {} bytes is over the cap of {}", file.getFileName(), size, maxBytes);
+                return new PagedExtraction(List.of(), metadata, Outcome.TOO_LARGE);
+            }
+            try (TikaInputStream stream = TikaInputStream.get(file, metadata)) {
+                return parsePages(stream, metadata, perCall, null);
+            }
+        } catch (IOException e) {
+            log.warn("Text extraction of {} failed: {}", file.getFileName(), e.getMessage());
+            return new PagedExtraction(List.of(), metadata, Outcome.FAILED);
+        }
+    }
+
+    /** Extracts a stream page by page, stopping as {@link Outcome#TOO_LARGE} past the byte cap. */
+    public PagedExtraction extractPages(InputStream input) {
+        return extractPages(input, new Metadata(), context -> {
+        });
+    }
+
+    /**
+     * Extracts a stream page by page into {@code metadata}. The stream is read, not closed.
+     *
+     * @param perCall applied to this call's parse context after the extractor's own setup
+     */
+    public PagedExtraction extractPages(InputStream input, Metadata metadata, Consumer<ParseContext> perCall) {
+        Bounded bounded = new Bounded(input, maxBytes);
+        try (TikaInputStream stream = TikaInputStream.get(bounded, metadata)) {
+            return parsePages(stream, metadata, perCall, bounded);
+        } catch (IOException e) {
+            return new PagedExtraction(List.of(), metadata, failedOutcome(bounded, e));
+        }
+    }
+
+    private PagedExtraction parsePages(TikaInputStream stream, Metadata metadata, Consumer<ParseContext> perCall,
+            Bounded bounded) {
+        PageHandler handler = new PageHandler(maxChars);
+        Outcome outcome = run(stream, handler, metadata, perCall, bounded);
+        return new PagedExtraction(outcome.read() ? handler.pages() : List.of(), metadata, outcome);
+    }
+
+    /** One parse into {@code handler}, answering how it ended; the handler holds what was read. */
+    private Outcome run(TikaInputStream stream, ContentHandler handler, Metadata metadata,
+            Consumer<ParseContext> perCall, Bounded bounded) {
         AutoDetectParser parser = new AutoDetectParser();
         ParseContext context = new ParseContext();
         context.set(Parser.class, parser);
         contextSetup.accept(context);
         perCall.accept(context);
-        BodyContentHandler handler = new BodyContentHandler(maxChars);
         try {
             parser.parse(stream, handler, metadata, context);
-            return new Extraction(handler.toString(), metadata, Outcome.COMPLETE);
+            return Outcome.COMPLETE;
         } catch (SAXException e) {
             if (WriteLimitReachedException.isWriteLimitReached(e)) {
-                return new Extraction(handler.toString(), metadata, Outcome.TRUNCATED);
+                return Outcome.TRUNCATED;
             }
-            return failed(metadata, bounded, e);
+            return failedOutcome(bounded, e);
         } catch (IOException | TikaException e) {
-            return failed(metadata, bounded, e);
+            return failedOutcome(bounded, e);
         }
     }
 
     private Extraction failed(Metadata metadata, Bounded bounded, Exception e) {
+        return new Extraction("", metadata, failedOutcome(bounded, e));
+    }
+
+    private Outcome failedOutcome(Bounded bounded, Exception e) {
         if (bounded != null && bounded.exceeded) {
             log.info("Not extracting a stream over the cap of {} bytes", maxBytes);
-            return new Extraction("", metadata, Outcome.TOO_LARGE);
+            return Outcome.TOO_LARGE;
         }
         log.warn("Text extraction failed: {}", e.getMessage());
-        return new Extraction("", metadata, Outcome.FAILED);
+        return Outcome.FAILED;
     }
 
     /** How an extraction ended. */
@@ -178,7 +259,188 @@ public final class DumTextExtractor {
         /** The document was over the byte cap and was not parsed. */
         TOO_LARGE,
         /** The document could not be read or parsed. */
-        FAILED
+        FAILED;
+
+        /** Whether the parse produced text worth keeping, all of it or up to the cap. */
+        boolean read() {
+            return this == COMPLETE || this == TRUNCATED;
+        }
+    }
+
+    /** Where a page's text came from. */
+    public enum PageSource {
+        /** The page's own text layer. */
+        TEXT_LAYER,
+        /** Tika's OCR of the page, alone or beside a text layer. */
+        OCR,
+        /** Nothing: no text layer and no OCR. */
+        NONE
+    }
+
+    /**
+     * One page of a document.
+     *
+     * @param number the page's number, from 1
+     * @param text   the page's text, empty when it has none
+     * @param source where the text came from
+     */
+    public record Page(int number, String text, PageSource source) {
+    }
+
+    /**
+     * One extraction, page by page.
+     *
+     * @param pages    the pages in order; empty when nothing was read
+     * @param metadata what Tika read about the document
+     * @param outcome  how it ended; {@link Outcome#TRUNCATED} cuts the last page kept and drops
+     *                 the pages after it
+     */
+    public record PagedExtraction(List<Page> pages, Metadata metadata, Outcome outcome) {
+
+        public PagedExtraction {
+            pages = List.copyOf(pages);
+        }
+
+        /** Whether any page has text, the document complete or cut at the character cap. */
+        public boolean hasText() {
+            return outcome.read() && pages.stream().anyMatch(page -> !page.text().isBlank());
+        }
+
+        /** The pages' text joined in order, as {@code extract} would have read it. */
+        public String text() {
+            StringBuilder text = new StringBuilder();
+            pages.forEach(page -> text.append(page.text()));
+            return text.toString();
+        }
+    }
+
+    /**
+     * Splits Tika's XHTML stream at each {@code <div class="page">}. Text inside the body but
+     * outside any page (a format with no pages, or what a PDF writes after its last page) goes to
+     * the page being written, opening page 1 when none is; a page opened that way and still blank
+     * becomes the first real page rather than a page of its own.
+     */
+    static final class PageHandler extends DefaultHandler {
+        private static final String DIV = "div";
+        private static final String CLASS = "class";
+
+        private final int maxChars;
+        private final List<Buffer> pages = new ArrayList<>();
+        private final Deque<String> divs = new ArrayDeque<>();
+        private Buffer current;
+        private boolean inBody;
+        private int ocrDepth;
+        private int written;
+
+        PageHandler(int maxChars) {
+            this.maxChars = maxChars;
+        }
+
+        List<Page> pages() {
+            List<Page> out = new ArrayList<>(pages.size());
+            for (int i = 0; i < pages.size(); i++) {
+                out.add(pages.get(i).page(i + 1));
+            }
+            return out;
+        }
+
+        @Override
+        public void startElement(String uri, String localName, String qName, Attributes atts) {
+            String name = name(localName, qName);
+            if ("body".equals(name)) {
+                inBody = true;
+            } else if (DIV.equals(name)) {
+                String css = atts.getValue(CLASS);
+                divs.push(css == null ? "" : css);
+                if ("page".equals(css)) {
+                    startPage();
+                } else if ("ocr".equals(css)) {
+                    ocrDepth++;
+                }
+            }
+        }
+
+        @Override
+        public void endElement(String uri, String localName, String qName) {
+            String name = name(localName, qName);
+            if ("body".equals(name)) {
+                inBody = false;
+            } else if (DIV.equals(name) && !divs.isEmpty() && "ocr".equals(divs.pop())) {
+                ocrDepth--;
+            }
+        }
+
+        @Override
+        public void characters(char[] ch, int start, int length) throws SAXException {
+            write(ch, start, length);
+        }
+
+        @Override
+        public void ignorableWhitespace(char[] ch, int start, int length) throws SAXException {
+            write(ch, start, length);
+        }
+
+        private void write(char[] ch, int start, int length) throws SAXException {
+            if (!inBody || length <= 0) {
+                return;
+            }
+            if (current == null) {
+                current = new Buffer(true);
+                pages.add(current);
+            }
+            int room = maxChars - written;
+            int kept = Math.min(length, room);
+            current.append(ch, start, kept, ocrDepth > 0);
+            written += kept;
+            if (kept < length) {
+                throw new WriteLimitReachedException(maxChars);
+            }
+        }
+
+        private void startPage() {
+            if (current != null && current.implicit && current.text.toString().isBlank()) {
+                current.implicit = false;
+                return;
+            }
+            current = new Buffer(false);
+            pages.add(current);
+        }
+
+        private static String name(String localName, String qName) {
+            return localName == null || localName.isEmpty() ? qName : localName;
+        }
+
+        private static final class Buffer {
+            private final StringBuilder text = new StringBuilder();
+            private boolean implicit;
+            private boolean fromText;
+            private boolean fromOcr;
+
+            Buffer(boolean implicit) {
+                this.implicit = implicit;
+            }
+
+            void append(char[] ch, int start, int length, boolean ocr) {
+                text.append(ch, start, length);
+                if (!new String(ch, start, length).isBlank()) {
+                    if (ocr) {
+                        fromOcr = true;
+                    } else {
+                        fromText = true;
+                    }
+                }
+            }
+
+            Page page(int number) {
+                PageSource source = PageSource.NONE;
+                if (fromOcr) {
+                    source = PageSource.OCR;
+                } else if (fromText) {
+                    source = PageSource.TEXT_LAYER;
+                }
+                return new Page(number, text.toString(), source);
+            }
+        }
     }
 
     /**
@@ -192,7 +454,7 @@ public final class DumTextExtractor {
 
         /** Whether any text came out, complete or cut at the character cap. */
         public boolean hasText() {
-            return (outcome == Outcome.COMPLETE || outcome == Outcome.TRUNCATED) && !text.isBlank();
+            return outcome.read() && !text.isBlank();
         }
     }
 
