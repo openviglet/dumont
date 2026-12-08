@@ -119,8 +119,6 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- 📋 **D377** (deps: —) **A full structured run whose discovery lists zero ids completes and sweeps away every document the source indexed** — An OAI repository whose index is briefly empty, as while DSpace rebuilds it, removes the whole source from search on its next full run. → §LVII.2
-
 ## Track D — Adoption & authoring
 
 ## Track V — Document text extraction for downstream processing

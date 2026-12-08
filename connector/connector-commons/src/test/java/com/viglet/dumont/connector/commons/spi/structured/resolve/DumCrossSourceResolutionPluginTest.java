@@ -157,11 +157,13 @@ class DumCrossSourceResolutionPluginTest {
                 catalogA, catalogB);
         plugin.crawl();
 
+        // D377: a source that lists nothing keeps its index, so it keeps an unrelated record.
+        catalogA.keep("a-9", fixture("MA201", "Calculus", null));
         catalogA.forget("a-1");
         context.items.clear();
         plugin.indexAll("catalog-a");
 
-        assertEquals(List.of("cs101"), context.ids(),
+        assertEquals(List.of("ma201", "cs101"), context.ids(),
                 "catalog-a still publishes the document, so its own sweep does not delete it");
         Map<String, Object> attributes = context.last("cs101").getAttributes();
         assertEquals("Intro to Algorithms", attributes.get("title"),
@@ -179,16 +181,18 @@ class DumCrossSourceResolutionPluginTest {
                 catalogA, catalogB);
         plugin.crawl();
 
+        catalogA.keep("a-9", fixture("MA201", "Calculus", null));
+        catalogB.keep("b-9", fixture("PH101", "Physics", null));
         catalogA.forget("a-1");
         catalogB.forget("b-7");
         context.items.clear();
         plugin.indexAll("catalog-a");
-        assertEquals(List.of("cs101"), context.ids(), "catalog-b's member is live until its own run");
+        assertEquals(List.of("ma201", "cs101"), context.ids(), "catalog-b's member is live until its own run");
 
         context.items.clear();
         plugin.indexAll("catalog-b");
         plugin.indexAll("catalog-a");
-        assertTrue(context.items.isEmpty(),
+        assertEquals(List.of("ph101", "ma201"), context.ids(),
                 "with no live member left, neither source publishes it and their sweeps remove it");
     }
 
@@ -203,6 +207,8 @@ class DumCrossSourceResolutionPluginTest {
                 catalogA, catalogB);
         plugin.crawl();
 
+        catalogA.keep("a-9", fixture("MA201", "Calculus", null));
+        catalogB.keep("b-9", fixture("PH101", "Physics", null));
         catalogA.forget("a-1");
         catalogB.forget("b-7");
         plugin.indexAll("catalog-b");
@@ -339,6 +345,11 @@ class DumCrossSourceResolutionPluginTest {
             this.name = name;
             this.sites = sites;
             this.fixtures = new LinkedHashMap<>(fixtures);
+        }
+
+        /** The source gains a record. */
+        void keep(String contentId, Fixture fixture) {
+            fixtures.put(contentId, fixture);
         }
 
         /** The source no longer has the record. */

@@ -120,6 +120,9 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
     protected final DumCanonicalKey canonicalKey;
     /** Why a run whose discovery was cut short stopped (D96, D115). */
     private static final String DISCOVERY_STOPPED = "discovery stopped before the end of the source";
+    /** Why a complete run that listed nothing kept the index (D377). */
+    static final String NOTHING_LISTED = "the source listed no records, so the sweep was skipped and the"
+            + " documents of the last run were kept; delete the source to clear them";
     /** The canonical-id index every run consults (D109); {@code null} without a canonical key. */
     protected final DumResolutionIndex resolutionIndex;
 
@@ -341,7 +344,7 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         log.debug("Structured source '{}' kept {} pending id(s) alive", structuredSource.getSourceName(), kept);
     }
 
-    private void keepUnchangedAlive(DumStructuredSource structuredSource, DumConnectorSession session,
+    private int keepUnchangedAlive(DumStructuredSource structuredSource, DumConnectorSession session,
             DumResolutionRun resolution) {
         Collection<String> unchanged = structuredSource.unchangedIds();
         if (resolution != null) {
@@ -352,6 +355,20 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
             log.debug("Structured source '{}' kept {} unchanged id(s) alive",
                     structuredSource.getSourceName(), kept);
         }
+        return unchanged.size();
+    }
+
+    /**
+     * Whether a complete run saw nothing at all while the last complete run indexed documents
+     * (roadmap D377): no id discovered, none reported unchanged, none waiting on an enricher. A
+     * source whose listing is briefly empty, such as an OAI-PMH repository rebuilding its index,
+     * would otherwise sweep every document it ever indexed. A source that is really empty is
+     * cleared by deleting it.
+     */
+    private boolean listedNothingAfterDocuments(String source, DumExtractionOutcome outcome, int unchanged,
+            List<String> pending) {
+        return outcome.discovered() == 0 && unchanged == 0 && pending.isEmpty()
+                && coverageHistoryStore.latest(source).map(s -> s.documentCount() > 0).orElse(false);
     }
 
     /**
@@ -441,7 +458,7 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         }
         // D104: ids the source reports unchanged and still present stay alive without an
         // extract, so whichever finish follows does not deindex them.
-        keepUnchangedAlive(structuredSource, session, resolution);
+        int unchanged = keepUnchangedAlive(structuredSource, session, resolution);
         keepPendingAlive(structuredSource, session, resolution, pending);
         // D114: what the source found gone leaves now, whichever way the run ends below.
         int gone = deindexNow(structuredSource, session, resolution, structuredSource.goneIds());
@@ -471,6 +488,11 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
             finishPartialRunStandalone(session, source, failureWaveReason(outcome), null,
                     runNotes(structuredSource), runWarnings(structuredSource));
             return DumRunEnd.stopped(failureWaveReason(outcome));
+        }
+        if (listedNothingAfterDocuments(source, outcome, unchanged, pending)) {
+            finishPartialRunStandalone(session, source, NOTHING_LISTED, null,
+                    runNotes(structuredSource), runWarnings(structuredSource));
+            return DumRunEnd.stopped(NOTHING_LISTED);
         }
         publishHeld(structuredSource, session, resolution, snapshot, provenance, byType);
         // A complete run can still have something to say (D96) or warn of (D130); with neither it

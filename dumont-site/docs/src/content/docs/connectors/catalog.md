@@ -124,6 +124,7 @@ The connector never invents values. A record missing a `mandatory` field is not 
 |---|---|
 | reached the end of the API | Removed from the index (the normal sweep). |
 | stopped at `maxPages`, a call budget, or a failed call | Kept. The run publishes what it fetched and removes nothing. |
+| reached the end but listed no record at all, after an earlier run indexed some | Kept. An empty listing is far more often an outage than a source that emptied, so the run removes nothing and its note says the sweep was skipped. To clear a source that really is empty, delete it. |
 
 A rate limit is not a failed call at first. When the API answers 429 or 503, the walk waits for the `Retry-After` it sent (ten seconds when it sent none, five minutes at most) and asks again, up to three times. Only a limit that outlasts those retries fails the call. The retries are not counted against the call budget.
 
@@ -201,7 +202,7 @@ Each item is looked up in REST by its handle. An item that REST reports withdraw
 
 With full text on, the connector reads the item's `TEXT` bundle first, which holds the text DSpace already extracted. When there is no `TEXT` bundle, it reads the item's `ORIGINAL` PDFs, at most three. The limits of the generic full text apply: the REST host only, 50 MiB and one million characters per file, and a 429 or 503 retried after its `Retry-After`. REST calls are spaced half a second apart. A file the public may not read (401, 403, an embargo) adds no text, and the item is still indexed with its metadata. A lookup, its bundles and one text file take about four requests per item, so the first harvest of a few hundred items runs for several minutes.
 
-DSpace's OAI-PMH answers from its own index, which is built by `dspace oai import`. A repository that never ran it answers `noRecordsMatch` to every harvest, even though the site shows items. A first harvest that lists no records, or a full one, finishes with a run note that names the import, and stores no date for the next run to ask from. Once the repository's administrators run the import, the next run lists everything. A later incremental run that lists nothing is an ordinary quiet day and carries no note.
+DSpace's OAI-PMH answers from its own index, which is built by `dspace oai import`. A repository that never ran it answers `noRecordsMatch` to every harvest, even though the site shows items. A first harvest that lists no records, or a full one, finishes with a run note that names the import, and stores no date for the next run to ask from. A full harvest that lists nothing also keeps what earlier runs indexed, so a repository rebuilding its OAI index does not empty the search while it does. Once the repository's administrators run the import, the next run lists everything. A later incremental run that lists nothing is an ordinary quiet day and carries no note.
 
 #### Try it against a local DSpace
 

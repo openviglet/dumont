@@ -75,7 +75,7 @@ own work, and it refuses to delete on weak evidence.
 | **Content audit** | Re-enumerates each source on a cron and files a record for anything never queued |
 | **Index audit** | Compares source, ledger and index, and requeues documents that never landed or whose later write failed |
 | **Orphan reports** | Documents left in the index after leaving the source are written into a dated report you approve, never deleted by the audit itself |
-| **Safe finish** | A run that was interrupted, or where too large a share of extractions failed, finishes *standalone*: the previously indexed documents are preserved rather than swept |
+| **Safe finish** | A run that was interrupted, where too large a share of extractions failed, or that listed nothing at all after a run that indexed documents, finishes *standalone*: the previously indexed documents are preserved rather than swept |
 | **Coverage & drift** | Per-field fill rates per run, with a warning when a field's coverage drops between runs: the signal of a layout or selector break |
 | **Field provenance** | Every published field records the strategy and selector it came from, so a value can be traced instead of trusted |
 | **Indexing log** | Every status a document passed through, attributed to the source and run that caused it, so a claim about what happened can be checked rather than believed |

@@ -832,6 +832,7 @@
 - 🗑 **D348** — abandoned: The premise was false: DumJsonApiSource reports no unchangedIds and walks from page one every run, so once D341 forgets lost ledger rows a run resends all its budget reaches.
 - **D349** — An EDS source is named by the id its runs file the ledger under: the plugin resolves id or title, and the console clears by id, so Clear indexing state and Reindex all reach the real rows.
 - **D369** — An OAI-PMH harvest from the start that lists no record now completes with a run note naming the usual cause and stores no watermark, so the next run lists everything.
+- **D377** — A complete structured run that lists nothing after a run with documents finishes standalone with a note, so a briefly empty source no longer sweeps its index.
 
 ## Track V — Document text extraction for downstream processing
 
