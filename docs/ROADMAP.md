@@ -129,8 +129,6 @@ This track has no remaining pending tasks.
 
 ## Track W — Enrichment by external services
 
-- 🛠 **D358** (deps: D370 ✅) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Still to build: a JPA store that survives restarts, a REST callback that calls completeEnrichment, and polling for services that do not call back. → §LIV.1
-
 ## Track X — Source configuration moves between instances
 
 - 📋 **D371** (deps: D363 ✅) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7

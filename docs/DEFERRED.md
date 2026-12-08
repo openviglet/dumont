@@ -38,5 +38,7 @@
 
 ## Track W — Enrichment by external services
 
+- ⏸ **D358** (deps: D370 ✅) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — set aside (Waits for an async enricher's callback contract.): Left: a JPA store that survives restarts and a REST callback, both shaped by the first asynchronous enricher. → §LIV.1
+
 ## Track X — Source configuration moves between instances
 
