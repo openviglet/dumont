@@ -198,23 +198,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.9 Assets export drops the content field (D374)
-
-The assets exchange bean `DumAssetsSourceExchange` has no `contentField`, so
-`DumAssetsExchangeProcess` neither writes it on export nor reads it on import. A source
-that indexes its text into a named field (`contentField`, settable in the API and kept
-on the entity) is exported without it, and the imported copy saves `contentField =
-null`, so its documents carry no extracted text in that field. Nothing warns: the import
-logs success.
-
-Build: add `contentField` to `DumAssetsSourceExchange`, set it in the export builder and
-in `importSource`. Test in `DumAssetsExchangeProcessTest`: `fullExchange()` and
-`sourceEntity()` set a `contentField`, and an export-then-import round trip (the shape
-`ocrSettingsSurviveExportThenImport` uses) reads it back. While there, compare every
-`@Column` on `DumAssetsSource` with the bean's fields so no other column is silently
-dropped; a test that walks both with reflection and fails on a column the bean lacks
-keeps the next field from repeating this.
-
 ### LVI.10 Source names with whitespace reach the server (D375)
 
 D361 refuses a source name holding whitespace in the console forms only. The name is the

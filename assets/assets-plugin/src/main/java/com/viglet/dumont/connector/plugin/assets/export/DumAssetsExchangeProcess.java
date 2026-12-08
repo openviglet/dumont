@@ -70,7 +70,7 @@ public class DumAssetsExchangeProcess {
                             .prefixToReplace(s.getPrefixToReplace()).site(s.getSite()).locale(s.getLocale())
                             .contentType(s.getContentType()).chunk(s.getChunk()).typeInId(s.isTypeInId())
                             .fileSizeField(s.getFileSizeField()).fileExtensionField(s.getFileExtensionField())
-                            .encoding(s.getEncoding()).showOutput(s.isShowOutput())
+                            .contentField(s.getContentField()).encoding(s.getEncoding()).showOutput(s.isShowOutput())
                             .ocrInlineImages(s.getOcrInlineImages()).ocrLanguage(s.getOcrLanguage())
                             .ocrDpi(s.getOcrDpi()).ocrMinCharsPerPage(s.getOcrMinCharsPerPage())
                             .ocrMaxUnmappedCharsPerPage(s.getOcrMaxUnmappedCharsPerPage())
@@ -300,8 +300,8 @@ public class DumAssetsExchangeProcess {
                 .prefixFromReplace(s.getPrefixFromReplace()).prefixToReplace(s.getPrefixToReplace())
                 .site(s.getSite()).locale(s.getLocale()).contentType(s.getContentType())
                 .chunk(s.getChunk()).typeInId(s.isTypeInId()).fileSizeField(s.getFileSizeField())
-                .fileExtensionField(s.getFileExtensionField()).encoding(s.getEncoding())
-                .showOutput(s.isShowOutput())
+                .fileExtensionField(s.getFileExtensionField()).contentField(s.getContentField())
+                .encoding(s.getEncoding()).showOutput(s.isShowOutput())
                 .turSNSites(s.getTurSNSites() != null ? new HashSet<>(s.getTurSNSites()) : new HashSet<>())
                 .build());
         log.info("Imported Assets source: {}", s.getName());

@@ -28,12 +28,16 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +57,7 @@ import com.viglet.dumont.connector.plugin.assets.export.bean.DumAssetsSourceExch
 import com.viglet.dumont.connector.plugin.assets.persistence.model.DumAssetsSource;
 import com.viglet.dumont.connector.plugin.assets.persistence.repository.DumAssetsSourceRepository;
 
+import jakarta.persistence.Column;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -153,6 +158,33 @@ class DumAssetsExchangeProcessTest {
             assertThat(imported.getOcrMinCharsPerPage()).isEqualTo(40);
             assertThat(imported.getOcrMaxUnmappedCharsPerPage()).isEqualTo(5f);
         }
+    }
+
+    @Test
+    void theContentFieldSurvivesExportThenImport(@TempDir Path tempDir) throws Exception {
+        String previousUserDir = System.getProperty("user.dir");
+        System.setProperty("user.dir", tempDir.toAbsolutePath().toString());
+        try (AutoCloseable restore = () -> System.setProperty("user.dir", previousUserDir)) {
+            when(repository.findAll()).thenReturn(List.of(sourceEntity()));
+            ByteArrayOutputStream zip = new ByteArrayOutputStream();
+            process.exportObject(mock(HttpServletResponse.class)).writeTo(zip);
+
+            ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+            process.importFromMultipartFile(new InMemoryMultipartFile(zip.toByteArray()));
+
+            verify(repository).save(saved.capture());
+            assertThat(saved.getValue().getContentField()).isEqualTo("body");
+        }
+    }
+
+    @Test
+    void everyEntityColumnHasAnExchangeField() {
+        Set<String> exchangeFields = Arrays.stream(DumAssetsSourceExchange.class.getDeclaredFields())
+                .map(Field::getName).collect(Collectors.toSet());
+        List<String> missing = Arrays.stream(DumAssetsSource.class.getDeclaredFields())
+                .filter(f -> f.isAnnotationPresent(Column.class))
+                .map(Field::getName).filter(name -> !exchangeFields.contains(name)).toList();
+        assertThat(missing).as("entity columns an export would drop").isEmpty();
     }
 
     @Test
@@ -452,7 +484,7 @@ class DumAssetsExchangeProcessTest {
                 .id("a1").name("Docs").description("Documents")
                 .sourceDir("/data/docs").prefixFromReplace("/data").prefixToReplace("/cdn")
                 .site("Intranet").locale("en_US").contentType("Document").chunk(50)
-                .typeInId(true).fileSizeField("size").fileExtensionField("ext")
+                .typeInId(true).fileSizeField("size").fileExtensionField("ext").contentField("body")
                 .encoding("UTF-8").showOutput(false)
                 .turSNSites(new HashSet<>(List.of("Docs"))).build();
     }
@@ -460,7 +492,7 @@ class DumAssetsExchangeProcessTest {
     private static DumAssetsSource sourceEntity() {
         return DumAssetsSource.builder()
                 .id("a1").name("Docs").sourceDir("/data/docs").site("Intranet")
-                .locale("en_US").contentType("Document").chunk(50)
+                .locale("en_US").contentType("Document").chunk(50).contentField("body")
                 .turSNSites(new HashSet<>(List.of("Docs"))).build();
     }
 }

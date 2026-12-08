@@ -19,6 +19,7 @@ public class DumAssetsSourceExchange {
     private boolean typeInId;
     private String fileSizeField;
     private String fileExtensionField;
+    private String contentField;
     private String encoding;
     private boolean showOutput;
     private Boolean ocrInlineImages;
