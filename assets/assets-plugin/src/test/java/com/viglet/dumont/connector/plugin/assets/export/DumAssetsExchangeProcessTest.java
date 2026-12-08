@@ -96,6 +96,18 @@ class DumAssetsExchangeProcessTest {
     }
 
     @Test
+    void anAddImportSkipsASourceWhoseNameHasWhitespace() {
+        ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+
+        process.importAssetsSources(new DumAssetsExchange(List.of(
+                DumAssetsSourceExchange.builder().name("my source").build(),
+                DumAssetsSourceExchange.builder().name("plain").build())));
+
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getName()).isEqualTo("plain");
+    }
+
+    @Test
     void importSkipsExistingSourceById() {
         DumAssetsSourceExchange existing =
                 DumAssetsSourceExchange.builder().id("here").name("x").build();

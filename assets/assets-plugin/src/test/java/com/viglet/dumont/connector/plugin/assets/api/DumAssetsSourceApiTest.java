@@ -138,6 +138,18 @@ class DumAssetsSourceApiTest {
     }
 
     @Test
+    void aNameWithWhitespaceIsRefusedOnCreateAndUpdate() {
+        DumAssetsSourceRequest req = new DumAssetsSourceRequest();
+        req.setName("my source");
+
+        assertThatThrownBy(() -> api.create(req)).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> api.update("a", req)).isInstanceOfSatisfying(ResponseStatusException.class,
+                e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void ocrSettingsAreStoredAndABlankLanguageIsUnset() {
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         DumAssetsSourceRequest req = new DumAssetsSourceRequest();

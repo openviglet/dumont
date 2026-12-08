@@ -13,6 +13,9 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import com.viglet.dumont.connector.commons.DumSourceNames;
 import com.viglet.dumont.connector.plugin.assets.DumAssetsPluginProcess;
 import com.viglet.dumont.connector.plugin.assets.api.dto.DumAssetsSourceRequest;
 import com.viglet.dumont.connector.plugin.assets.export.DumAssetsExchangeProcess;
@@ -57,6 +60,7 @@ public class DumAssetsSourceApi {
     @Transactional @PutMapping("/{id}") @Operation(summary = "Update an Assets Source")
     public ResponseEntity<DumAssetsSource> update(@PathVariable String id, @RequestBody DumAssetsSourceRequest source) {
         if (source.getId() != null && !id.equals(source.getId())) return ResponseEntity.badRequest().build();
+        requireValidName(source);
         return repository.findById(id).map(e -> {
             applyToEntity(e, source);
             return ResponseEntity.ok(repository.save(e));
@@ -99,9 +103,16 @@ public class DumAssetsSourceApi {
 
     @PostMapping @Operation(summary = "Create an Assets Source")
     public DumAssetsSource create(@RequestBody DumAssetsSourceRequest source) {
+        requireValidName(source);
         DumAssetsSource entity = new DumAssetsSource();
         applyToEntity(entity, source);
         return repository.save(entity);
+    }
+
+    private static void requireValidName(DumAssetsSourceRequest source) {
+        if (!DumSourceNames.isValid(source.getName())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, DumSourceNames.RULE);
+        }
     }
 
     @GetMapping("/{id}/indexAll") @Operation(summary = "Index all files from an Assets Source")

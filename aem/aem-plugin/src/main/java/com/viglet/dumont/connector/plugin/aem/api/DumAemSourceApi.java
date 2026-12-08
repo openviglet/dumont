@@ -39,6 +39,9 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import com.viglet.dumont.connector.aem.commons.bean.DumAemFetchStrategy;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import com.viglet.dumont.connector.commons.DumSourceNames;
 import com.viglet.dumont.connector.plugin.aem.DumAemPluginProcess;
 import com.viglet.dumont.connector.plugin.aem.api.dto.DumAemSourceRequest;
 import com.viglet.dumont.connector.plugin.aem.export.DumAemExchangeProcess;
@@ -126,6 +129,9 @@ public class DumAemSourceApi {
         DumAemSource dumAemSource = toEntity(request);
         if (dumAemSource.getId() != null && !id.equals(dumAemSource.getId())) {
             return ResponseEntity.badRequest().build();
+        }
+        if (!DumSourceNames.isValid(dumAemSource.getName())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, DumSourceNames.RULE);
         }
 
         return dumAemSourceRepository.findById(id).map(dumAemSourceEdit -> {
@@ -222,6 +228,9 @@ public class DumAemSourceApi {
     @PostMapping
     public DumAemSource dumAemSourceAdd(@RequestBody DumAemSourceRequest request) {
         DumAemSource dumAemSource = toEntity(request);
+        if (!DumSourceNames.isValid(dumAemSource.getName())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, DumSourceNames.RULE);
+        }
         dumAemSource.getLocalePaths().forEach(localePath -> localePath.setDumAemSource(dumAemSource));
         dumAemSource.getAttributeSpecifications().forEach(spec -> spec.setDumAemSource(dumAemSource));
         dumAemSource.getModels().forEach(model -> wireModelHierarchy(model, dumAemSource));

@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.viglet.dumont.connector.commons.DumSourceNames;
 import com.viglet.dumont.commons.utils.DumCommonsUtils;
 import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
 import com.viglet.dumont.connector.commons.exchange.DumSourceExchangeFile;
@@ -206,6 +207,7 @@ public class DumAssetsExchangeProcess {
     public void importAssetsSources(DumAssetsExchange exchange) {
         if (exchange.getSources() != null && !exchange.getSources().isEmpty()) {
             exchange.getSources().stream()
+                    .filter(s -> hasValidName(s.getName()))
                     .filter(s -> s.getId() == null || s.getId().isEmpty() || repository.findById(s.getId()).isEmpty())
                     .forEach(this::importSource);
         }
@@ -281,6 +283,14 @@ public class DumAssetsExchangeProcess {
     public DumSourceReplacePlan planReplace(List<DumAssetsSourceExchange> sources) {
         return DumSourceReplacePlan.of(sources.stream().map(DumAssetsSourceExchange::getName).toList(),
                 repository.findAll().stream().map(DumAssetsSource::getName).toList(), true);
+    }
+
+    private boolean hasValidName(String name) {
+        if (DumSourceNames.isValid(name)) {
+            return true;
+        }
+        log.warn("Skipping the source {}: {}", name, DumSourceNames.RULE);
+        return false;
     }
 
     private void importSource(DumAssetsSourceExchange s) {

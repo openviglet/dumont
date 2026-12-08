@@ -104,6 +104,18 @@ class DumDbExchangeProcessTest {
     }
 
     @Test
+    void anAddImportSkipsASourceWhoseNameHasWhitespace() {
+        ArgumentCaptor<DumDbSource> saved = ArgumentCaptor.forClass(DumDbSource.class);
+        when(dumDbSourceRepository.save(saved.capture())).thenAnswer(i -> i.getArgument(0));
+
+        process.importDbSources(DumDbExchange.builder().sources(List.of(
+                DumDbSourceExchange.builder().name("my source").build(),
+                DumDbSourceExchange.builder().name("plain").build())).build());
+
+        assertThat(saved.getAllValues()).extracting(DumDbSource::getName).containsExactly("plain");
+    }
+
+    @Test
     void importNullSourcesListIsSilentlySkipped(@TempDir Path tempDir) throws Exception {
         Path exportFile = tempDir.resolve("empty.json");
         Files.writeString(exportFile, "{}", StandardCharsets.UTF_8);

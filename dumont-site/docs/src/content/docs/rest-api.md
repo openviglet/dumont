@@ -585,13 +585,15 @@ POST /api/v2/aem/source
 
 **Request body:** Full `DumAemSource` JSON (see [Extending the AEM Connector, Configuration JSON](/docs/extending-aem/#aem-configuration-json)).
 
+The source name is the path segment of the index, reindex, audit and monitoring URLs, so a name containing whitespace is refused with `400` here and on update. The DB and assets source APIs apply the same rule.
+
 #### Update Source
 
 ```
 PUT /api/v2/aem/source/{id}
 ```
 
-Returns `400` if ID mismatch, `404` if not found.
+Returns `400` if ID mismatch or the name contains whitespace, `404` if not found.
 
 #### Delete Source
 
@@ -638,7 +640,7 @@ The shape is read from the content, not the file name. An upload that is none of
 
 | `mode` | What happens |
 |--------|--------------|
-| `add` (default) | The file's sources are created. A source that already exists is skipped: AEM matches by id or name, the other plugins by id. Nothing is changed or removed. |
+| `add` (default) | The file's sources are created. A source that already exists is skipped: AEM matches by id or name, the other plugins by id. An AEM, DB or assets source whose name contains whitespace is skipped and logged, and the rest of the file is still imported; the same holds for the export files read on first start. Nothing is changed or removed. |
 | `replace` | The file becomes the whole set for that type. Every existing source of the type is deleted and the file's sources are created, in one transaction. Ids are regenerated; names are kept, so indexing history, rules and statistics stay attached. |
 | `merge` | The file updates the sources it names and leaves the rest alone. A source whose name is in the file is deleted and recreated from it, a new name is created, and an existing source the file does not name is kept. One transaction, as with `replace`. |
 

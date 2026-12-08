@@ -39,6 +39,9 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import com.viglet.dumont.connector.commons.DumSourceNames;
 import com.viglet.dumont.connector.plugin.db.DumDbPluginProcess;
 import com.viglet.dumont.connector.plugin.db.api.dto.DumDbSourceRequest;
 import com.viglet.dumont.connector.plugin.db.export.DumDbExchangeProcess;
@@ -99,6 +102,9 @@ public class DumDbSourceApi {
             @RequestBody DumDbSourceRequest dumDbSource) {
         if (dumDbSource.getId() != null && !id.equals(dumDbSource.getId())) {
             return ResponseEntity.badRequest().build();
+        }
+        if (!DumSourceNames.isValid(dumDbSource.getName())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, DumSourceNames.RULE);
         }
 
         return dumDbSourceRepository.findById(id).map(existing -> {
@@ -164,6 +170,9 @@ public class DumDbSourceApi {
     @PostMapping
     @Operation(summary = "Create a DB Source")
     public DumDbSource dumDbSourceAdd(@RequestBody DumDbSourceRequest dumDbSource) {
+        if (!DumSourceNames.isValid(dumDbSource.getName())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, DumSourceNames.RULE);
+        }
         DumDbSource entity = new DumDbSource();
         applyToEntity(entity, dumDbSource);
         return dumDbSourceRepository.save(entity);

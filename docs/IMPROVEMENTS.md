@@ -198,26 +198,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.10 Source names with whitespace reach the server (D375)
-
-D361 refuses a source name holding whitespace in the console forms only. The name is the
-path segment of `/api/v2/connector/index/{name}`, `reindex`, `audit` and the monitoring
-endpoints, so a name with a space saves fine through the source APIs (`POST`/`PUT
-/api/v2/{aem,db,assets}/source`) or arrives through an `add` import or the first-start
-import, and then fails on its first run.
-
-D363 brought `DumSourceNames` (connector-commons) over from 2026.2 for the replacing
-import, which refuses such a file whole. The rest of the rule is a port of Dumont 2026.2
-DU6 (`dc39cc05`):
-
-- The AEM, DB and assets source APIs answer 400 with `DumSourceNames.RULE` on create and update when `isValid(name)` is false.
-- The `add` imports (AEM, DB, assets) and the first-start import skip such a source, log the rule with its name, and still import the rest of the file. The web crawler is exempt: its `title` is a display label, not a URL key, which is why `DumSourceReplacePlan` is called with `namesAreUrlKeys = false` there.
-
-Tests: per plugin, an API create and update with `"my source"` answer 400 and save
-nothing; an `add` import of `[spaced, plain]` saves only `plain` (2026.2's
-`shouldSkipASourceWhoseNameHasWhitespace` in `DumAemExchangeProcessTest` is the shape).
-Docs: the REST page's Source Export and Import section says what an `add` import skips.
-
 ### LVI.11 Catalog and EDS imports refuse a file they cannot use (D376)
 
 D368 made the AEM, DB, web-crawler and assets imports read the upload's shape by content

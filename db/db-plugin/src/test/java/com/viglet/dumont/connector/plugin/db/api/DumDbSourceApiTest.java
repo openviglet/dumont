@@ -31,6 +31,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.viglet.dumont.connector.plugin.db.DumDbPluginProcess;
 import com.viglet.dumont.connector.plugin.db.api.dto.DumDbSourceRequest;
@@ -132,6 +133,20 @@ class DumDbSourceApiTest {
 
         assertThat(created.getName()).isEqualTo("New");
         verify(repository).save(any(DumDbSource.class));
+    }
+
+    @Test
+    void aNameWithWhitespaceIsRefusedOnCreateAndUpdate() {
+        DumDbSourceRequest req = new DumDbSourceRequest();
+        req.setName("my source");
+
+        for (org.junit.jupiter.api.function.Executable call : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> api.dumDbSourceAdd(req), () -> api.dumDbSourceUpdate("a", req))) {
+            ResponseStatusException refused = org.junit.jupiter.api.Assertions
+                    .assertThrows(ResponseStatusException.class, call);
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        verify(repository, never()).save(any());
     }
 
     @Test

@@ -239,7 +239,7 @@ class DumAemSourceApiIT {
             JsonMapper mapper = JsonMapper.builder().build();
             DumAemSourceRequest request =
                     mapper.readValue(mapper.writeValueAsString(fetched), DumAemSourceRequest.class);
-            request.setName("WKND Renamed");
+            request.setName("wknd-renamed");
 
             ResponseEntity<DumAemSource> response = api.dumAemSourceUpdate(saved.getId(), request);
             assertEquals(HttpStatus.OK, response.getStatusCode());
