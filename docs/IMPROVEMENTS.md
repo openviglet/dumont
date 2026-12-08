@@ -150,8 +150,9 @@ OCR spent only where a page has no text layer.
 
 ### LIII.1 Text extraction loses page boundaries (D356)
 
-Met while designing the document classification service (`d:\Git\vilt\classification`),
-which receives files through the Dumont assets connector and needs text page by page.
+Met while designing a document classification service that receives files through the
+assets connector and needs text page by page. Search has the same need: a hit that cites
+the page it was found on.
 
 `DumTextExtractor.extract(...)` (connector-commons, D315) returns one `Extraction` whose
 `text` is the whole document as a single string from Tika's `BodyContentHandler`. Page
@@ -168,31 +169,42 @@ text, source = TEXT_LAYER | OCR | NONE, ocrConfidence)` plus the document-level
 XHTML SAX stream, so a page-aware content handler can split there; Office formats can
 stay a single page. The current `extract` stays as it is for indexing.
 
-No workaround written yet: the classification service will wait on this line rather than
-parse PDFs with its own PDFBox copy.
+OCR text must land in its page. Today `DumFileUtils` (assets-commons, ~150-173) collects
+each embedded image's OCR through its own `EmbeddedDocumentExtractor` and puts it ahead
+of the body, so page mode takes OCR from Tika's page strategy (D357), not from that
+collector.
+
+No workaround written yet: the consumer waits on this line rather than parse PDFs with
+its own PDFBox copy.
 
 ### LIII.2 OCR is not decided per page (D357)
 
-Met while designing the document classification service (`d:\Git\vilt\classification`),
-which will read large folders of contracts and invoices through the assets connector.
+Met while designing a document classification service that reads large folders of
+contracts and invoices through the assets connector.
 
 `DumFileUtils.configure(ParseContext)` (assets-commons) sets
 `PDFParserConfig.setExtractInlineImages(true)` and a default `TesseractOCRConfig` for
-every parse. The effect is OCR on every image embedded in every PDF: logos, signatures
-and stamps in a born-digital contract are OCR'd although the page already has a text
-layer, while the cost of a scanned page and a digital one is not told apart. On a bulk
-run OCR dominates the time per document.
+every parse. Every image embedded in every PDF is OCR'd: logos, signatures and stamps in
+a born-digital contract, although the page already has a text layer. On a bulk run OCR
+dominates the time per document.
 
-Expected:
+Build:
 
-- OCR decided per page: Tika's PDF OCR strategy `AUTO` (OCR a page only when its text
-  layer is short or mostly unmapped Unicode), with the thresholds configurable per source;
-- inline-image extraction off by default, on per source when someone asks for it;
-- Tesseract language configurable per source (`por+eng` for Brazilian documents), and the
-  render DPI as well;
-- the outcome says which pages were OCR'd, so a run record shows the OCR cost.
+- OCR decided per page with Tika's PDF OCR strategy `AUTO` (a page is OCR'd only when its
+  text layer is short or mostly unmapped Unicode), thresholds configurable per source.
+  This needs no page-aware handler, so it does not wait on D356;
+- inline-image extraction off by default, on per source;
+- Tesseract language (default stays `eng`) and render DPI configurable per source;
+- the run record reports OCR'd pages, from Tika's `pdf:ocrPageCount` metadata.
 
-No workaround written yet: the classification service will depend on this line.
+Edges: the configuration is a static `EXTRACTOR` today, also used by the DB connector's
+file fields (`DumDbRowMapper`), so per-source settings must reach both callers. Turning
+inline images off drops text that was only OCR'd from a diagram in a born-digital page:
+a test states it, and the assets docs page says how to turn it back on.
+`DumFileUtils.documentToText` parses the upload twice (~201-202); fix it here.
+
+Tests: a born-digital PDF with a logo runs zero OCR'd pages; a scanned PDF OCRs each
+page; a mixed one OCRs only its scanned pages.
 
 ## LIV Enrichment by external services
 
@@ -201,28 +213,58 @@ wait for its answer without holding the run.
 
 ### LIV.1 No asynchronous enrichment (D358)
 
-Met while designing Minos, the document classification service
-(`d:\Git\vilt\classification`, task CL48), which Dumont's assets connector is meant to
-call for every new or changed file.
+Met while designing a document classification service that the assets connector is meant
+to call for every new or changed file.
 
 The natural hook is a `DumEnricher` in the `DumEnrichmentChain`: it runs after
 extraction and before publish, and its contributions are grounded through the schema.
-But `enrich(source, record)` is synchronous and returns the contributions in the same
-call. Classifying a document can take seconds to minutes (page OCR, several model calls,
-an escalation), so a synchronous enricher holds the run on each record, and a timeout
-publishes the document without its classification.
+But `enrich(source, record)` is synchronous. Classifying a document can take minutes
+(page OCR, several model calls, an escalation), which even D370's pool cannot absorb,
+and a timeout publishes the document without its classification.
 
-Expected: an asynchronous enrichment path, for example:
+Build an asynchronous path:
 
 - an enricher may answer "pending" with a correlation id instead of contributions;
-- Dumont keeps the record (or its id) as pending and continues the run;
-- the external service calls back (or Dumont polls) with the contributions;
-- Dumont merges them through the same schema-bound builder, publishes the record, and the
-  run record shows how many are still pending and for how long;
-- a pending record that never gets an answer is published without the contributions after
-  a configurable time, or held, per source.
+- Dumont persists the pending record (or its id) and continues the run;
+- the service calls back, or Dumont polls, with the contributions;
+- Dumont merges them through the same schema-bound builder and publishes; the run record
+  shows how many are pending and for how long;
+- a record with no answer is published without the contributions after a configurable
+  time, or held, per source.
 
-No workaround written yet: Minos waits on this line for its Dumont integration.
+Edges, as tests:
+
+- a pending record is kept alive by the run's deindex sweep, as D104 keeps unchanged ids;
+- pending state survives a restart;
+- a re-run while a record is pending reuses its correlation id rather than submitting
+  again;
+- a callback for a record deleted since is dropped;
+- the preview cannot wait, so it shows the record as pending.
+
+No workaround written yet: the consumer waits on this line for its Dumont integration.
+
+### LIV.2 Enrichment runs on the publish thread (D370)
+
+`DumStructuredSourcePlugin.run` passes `enrichmentChain.apply(...)` inside the consumer
+that `DumBoundedExtraction.extractEach` calls on its own thread (~384-388). D31 moved
+`extract(id)` onto a bounded pool and kept the consumer serial so snapshot, coverage and
+provenance capture stay single-threaded. Enrichment was left on that serial side, so an
+enricher's latency adds up record by record: AEM extracts on a pool and still waits on
+every enricher in turn.
+
+Build: run the chain on the extraction worker, right after `extract(id)`, so the
+consumer receives an enriched record and capture stays serial as D31 wants. A
+per-enricher timeout, off by default as D34's is, drops that enricher's contributions
+for the record and counts it in the run record. The preview (`DumStructuredPreviewer`)
+keeps its own call.
+
+Edges, as tests: an enricher that keeps per-run state must be safe across workers, and
+`DumEnricher`'s javadoc says so; with `extractionConcurrency() == 1` the order and
+output are unchanged; an enricher that throws still leaves the record unchanged; a
+timed-out enricher does not fail the record.
+
+This covers seconds per record. Minutes per record, waiting on an external service, is
+D358.
 
 ## LV Source configuration moves between instances
 
@@ -240,19 +282,27 @@ a warning before anything is overwritten or removed.
 ### LVI.1 Import that replaces every source (D363)
 
 Every source import (`POST /api/v2/{aem,db,wc,assets}/source/import`, the console's
-Import ZIP from D362, and the first-start import) only adds: a source whose id or name
-already exists is skipped (`isNewSource` in `DumAemExchangeProcess`, the `findById`
-filters in the DB, web-crawler and assets exchange processes). Nothing can make an
-instance's sources match a file.
+Import ZIP from D362, and the first-start import) only adds. AEM skips a source whose id
+or name exists (`isNewSource` in `DumAemExchangeProcess`); DB, web-crawler and assets
+skip by id only (the `findById` filters in their exchange processes), so a same-name
+source with another id is created twice. Nothing can make an instance's sources match a
+file.
 
-Build: a `mode` parameter on each import, `add` (today's behaviour, the default) and
-`replace`. In `replace` the file is the whole set for that connector type: a source
-whose name matches one in the file is overwritten in place, keeping its id so indexing
-state and monitoring history stay attached; a source in the file with no match is
-created; an existing source the file does not name is deleted. One transaction per
-connector type, so a file that fails halfway changes nothing. A name with whitespace
-(the rule D361 holds in the console) refuses the whole file in `replace`, never
-half-applied. The first-start import keeps `add`. Same change as Dumont 2026.2 DU9.
+Port Dumont 2026.2 DU9 (`acf19185`) as it shipped, not as first designed: a `mode`
+parameter, `add` (the default) and `replace`. In `replace` the file is the whole set for
+that connector type: existing sources are deleted and the file's created, in one
+transaction, so ids regenerate; indexing history is keyed by the source name, so it
+stays attached. Matching and its outcome live in `DumSourceReplacePlan`,
+`DumSourceImportMode` and `DumSourceImportException` (connector-commons `exchange`). A
+name with whitespace (D361) refuses the whole file. The first-start import keeps `add`.
+
+Edge the port must add: because DB, web-crawler and assets matched by id, an instance
+may already hold two sources with one name, and `findByName` returns an `Optional`,
+which throws on two. `replace` refuses such an instance with 400 naming the duplicates
+rather than failing on the lookup.
+
+Out of scope: the catalog import already upserts by name, and the EDS import keeps
+adding by id.
 
 ### LVI.2 Dry run of a replacing import (D364)
 
@@ -264,7 +314,8 @@ Build: `POST .../import?mode=replace&dryRun=true` on each source API reads the f
 answers `{ "create": [names], "overwrite": [names], "remove": [names], "invalid":
 [names] }` without touching the repository. It shares the matching code with the real
 import, so the preview and the write cannot disagree about which source is which. A file
-it cannot read answers 400 with the reason. Same change as Dumont 2026.2 DU10.
+it cannot read answers 400 with the reason. Port Dumont 2026.2 DU10 (`1c89b928`): the
+dry run reads the same `DumSourceReplacePlan` the write uses.
 
 ### LVI.3 Plain JSON for every source import (D365)
 
@@ -275,8 +326,8 @@ unzip whatever arrives, so a `.json` upload fails, and the console's Import ZIP
 (`SourceArchiveInput` in `source-archive-actions.tsx`) only accepts `.zip`.
 
 Build: the same `.json` branch in the three other exchange processes, and the archive
-input accepting `.zip,.json`. Same `{ "sources": [...] }` shape as `export.json`. Same
-change as Dumont 2026.2 DU11.
+input accepting `.zip,.json`. Same `{ "sources": [...] }` shape as `export.json`. Port
+Dumont 2026.2 DU11 (`5f411b7f`).
 
 ### LVI.4 One import that warns before replacing (D366)
 
@@ -288,14 +339,16 @@ picking a file.
 
 Build: one Import action per list (AEM, DB, web-crawler, and assets, which has no
 archive actions yet) through `useSourceArchive` and `SourceArchiveMenuItems`. Picking a
-zip or JSON runs the `merge` dry run (D367, D364). With nothing to overwrite it imports
-at once and reports how many were created. Otherwise a dialog lists the sources to
-create and, highlighted by name, the ones that will be replaced, and asks to confirm. An
-unchecked option "Also delete the sources not in the file (N)" switches the confirm to
-`replace` (D363) and lists those names in red. Invalid names block the confirm. Import
-JSON and the separate Import ZIP leave the list menus; the source page's own
-Import/Export JSON stays. Strings in en and pt, and a case in
-`test/source-archive.test.tsx`. Same change as Dumont 2026.2 DU12 and DU16 together.
+zip or JSON runs the `replace` dry run (D364), which names removals as well; DU16
+shipped it this way instead of the `merge` dry run first designed. With nothing to
+overwrite it merges at once (D367) and reports how many were created (D368). Otherwise a
+dialog lists the sources to create and, highlighted by name, the ones that will be
+replaced, and asks to confirm. An unchecked option "Also delete the sources not in the
+file (N)" switches the confirm to `replace` (D363) and lists those names in red. Invalid
+names block the confirm. Import JSON and the separate Import ZIP leave the list menus;
+the source page's own Import/Export JSON stays. Strings in en and pt, and a case in
+`test/source-archive.test.tsx`. Port Dumont 2026.2 DU12 and DU16 (`2012a6c9`,
+`426176a3`).
 
 ### LVI.5 Import that merges by name (D367)
 
@@ -313,46 +366,84 @@ rules as `replace`: invalid names refuse the whole file before anything is writt
 `dryRun=true` (D364) answers for `merge` too, with `remove` always empty, reusing
 `DumSourceReplacePlan` so the preview and the write match by the same code.
 
-Same change as Dumont 2026.2 DU14.
+Port Dumont 2026.2 DU14 (`87e427e5`).
 
-### LVI.6 Imports detect the file's shape (D368)
+### LVI.6 Imports refuse a file they cannot use (D368)
 
-The server imports read only the `{ "sources": [...] }` shape of `export.json`. The JSON
-a source page's Export writes for a single source (`exportSourceToJson` in
-`source-import-export.ts`) is accepted by the console's list-page Import JSON, which
-parses it in the browser, but sent to `POST .../import` it maps to no sources and
-nothing is imported, with no error.
+First filed as "the server imports ignore the JSON a source page exports for a single
+source". Not true here: `exportSourceToJson` (`source-import-export.ts` ~247) already
+writes `{ "sources": [...] }`, which every server import reads.
 
-Build: each exchange process detects the upload's shape before importing: a zip (by its
-content, not only the extension), an `export.json` with `sources`, or a single source
-object, which is wrapped as a one-source exchange. A JSON that is none of these refuses
-with 400 and says which shapes are accepted, in every mode including the dry run.
+What is true is wider. All six `POST .../source/import` endpoints (AEM, DB, web-crawler,
+assets, catalog, EDS) call the exchange process and return `ResponseEntity.ok()`. The
+exchange processes catch parse errors and log them, and a JSON with no `sources` (or,
+for catalog, not an array) maps to nothing. So an unreadable zip, a flat legacy file or
+a source file of the wrong connector type all answer 200 and import nothing.
 
-Same change as Dumont 2026.2 DU15.
+Build: port Dumont 2026.2 DU15 (`dac67020`). Each exchange process detects the upload's
+shape by content, not extension: a zip, an `export.json` with `sources`, or a single
+source object, wrapped as a one-source exchange. A JSON that is none of these, or a file
+that does not parse, refuses with 400 naming the accepted shapes, in every mode
+including the dry run. A successful import answers how many sources it created,
+overwrote and skipped, which D366's report reads.
+
+Catalog and EDS take the same refusal; their shapes stay their own (a bare array, an EDS
+`export.json`).
+
+### LVI.7 The AEM integration test runs in the build (D371)
+
+`aem/aem-plugin/src/test/.../api/DumAemSourceApiIT.java` exists, but the plugin's
+`pom.xml` declares no failsafe execution and the test has no Spring configuration to
+start from, so it neither runs nor would start if it did. Unit tests mock the
+repository, so nothing proves an import's delete-and-create against JPA.
+
+Build: port Dumont 2026.2 DU13 (`bc6c4cbc`). A `DumAemTestConfiguration` the IT starts
+from, failsafe in the AEM plugin's build so `mvn verify` runs it, and a case that
+imports in `replace` mode (D363) against H2: the existing sources are gone, the file's
+are present with their models and locale paths, and a file with an invalid name changes
+nothing.
+
+### LVI.8 Missing lists in an imported source (D372)
+
+`DumAemExchangeProcess` iterates `getModels()` (~340), `getAttributes()` (~376) and
+`getLocalePaths()` (~407) of each imported source without a null check, and
+`DumWCExchangeProcess` does the same with `getAttributes()` (~247). A file that leaves a
+list out, which a hand-written or trimmed file does, throws a `NullPointerException` and
+the import stops there.
+
+Build: port Dumont 2026.2 DU17 (`751b0d98`). The exchange beans read a missing list as
+empty, so the getters never return null, and a test per bean imports a source with each
+list left out.
 
 ## LVII Academic repositories as sources (DSpace, OAI-PMH)
 
 ### LVII.1 First OAI-PMH run with zero records (D369)
 
-Found in fespsp-base FB111 (tools/dumont), image a529c9d: a catalog source on the FESPSP
-DSpace 9.2 (`oaiPmhProfile: dspace`, `dspaceRestUrl`, full text on), first run via `GET
-/api/v2/catalog/source/{id}/indexAll`.
+Seen from a consumer: a catalog source on a DSpace 9.2 repository (`oaiPmhProfile:
+dspace`, full text on), first run through `GET /api/v2/catalog/source/{id}/indexAll`.
+The run ended in a second, sent nothing, carried no note, and the row now holds an
+`oaiPmhWatermark`.
 
-The run ended in one second. Nothing was sent, the run record has no warning or note,
-and the source row now carries `oaiPmhWatermark: 2026-12-07T21:15:03Z`.
+The repository answered `noRecordsMatch` to every `ListRecords` while its REST API
+listed items. On DSpace 7+ that means the OAI core was never filled (`dspace oai
+import`).
 
-The repository answers `noRecordsMatch` to every `ListRecords` and `ListIdentifiers`.
-`Identify` and `ListSets` answer, and the REST API reports 246 public items. On DSpace
-7+, that means the OAI core was never filled (`dspace oai import`).
+`DumOaiPmhSource.harvest()` reads `noRecordsMatch` as an empty, complete harvest and
+stores the watermark (DumOaiPmhSource.java ~495-513). Two costs:
 
-DumOaiPmhSource (~line 495) reads `noRecordsMatch` as an empty, complete harvest and
-stores the watermark. On a first run, that hides a broken repository as success. Once
-the repository is fixed, the next run asks `from=` the watermark's day, and older items
-are never listed.
+- The run reads as success, so a broken repository looks harvested.
+- Once fixed, the next run asks `from=` that day. On Viglet Turing this heals: the site
+  holds nothing of the source, so the run lists everything (D341). On Solr and
+  Elasticsearch, which report no inventory, older items are never listed.
 
-What Dumont should do:
-- A first or D341-full run that lists zero records warns in the run record. Under the dspace profile, the warning compares with the REST item count and names `dspace oai import`.
-- That run does not store the watermark.
-- The source API can clear the watermark (PUT with `oaiPmhWatermark: null`, or a reset action).
+Build: a harvest with no `from` (first run, a D341 list-everything run, or incremental
+off) that lists zero records adds a run note and does not store the watermark. Under the
+`dspace` profile the note names `dspace oai import`; with a REST URL configured it may
+also give the REST item count. An incremental run (`from` set) that lists nothing stays
+silent and keeps advancing.
 
-Workaround: none. FB111 waits on the repository.
+No API reset is needed: with no watermark stored there is nothing to clear, and the PUT
+already clears it when the binding changes.
+
+Tests: zero records with no `from` gives a note and no watermark; the same with `from`
+set advances it silently.

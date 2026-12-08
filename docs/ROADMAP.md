@@ -119,18 +119,19 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- 📋 **D369** (deps: —) **A first OAI-PMH run that lists zero records (noRecordsMatch) ends as success with no warning and stores the watermark** — A repository with an empty OAI index looks harvested, and after it is fixed every item older than the watermark is never listed. → §LVII.1
+- 📋 **D369** (deps: —) **A first OAI-PMH run that lists zero records (noRecordsMatch) ends as success with no warning and stores the watermark** — A broken repository looks harvested, and on Solr or Elasticsearch, which cannot report an inventory, items older than the watermark are then never listed. → §LVII.1
 
 ## Track D — Adoption & authoring
 
 ## Track V — Document text extraction for downstream processing
 
 - 📋 **D356** (deps: —) **DumTextExtractor returns one string per document, so a consumer cannot tell which page a passage came from** — Classifiers and field extractors cannot send only the pages they need, cite a page as evidence, or OCR pages one by one. → §LIII.1
-- 📋 **D357** (deps: D356) **The assets connector OCRs every embedded image in every PDF, including born-digital pages that already have text** — Bulk runs over contracts and invoices spend most of their time on OCR that adds nothing, and scanned pages cost the same as digital ones. → §LIII.2
+- 📋 **D357** (deps: —) **The assets connector OCRs every embedded image in every PDF, including born-digital pages that already have text** — Bulk runs over contracts and invoices spend most of their time on OCR that adds nothing, and scanned pages cost the same as digital ones. → §LIII.2
 
 ## Track W — Enrichment by external services
 
-- 📋 **D358** (deps: —) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Document classification with OCR and model calls takes seconds to minutes per file, which a crawl cannot wait for record by record. → §LIV.1
+- 📋 **D358** (deps: D370) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Document classification with OCR and model calls takes seconds to minutes per file, which a crawl cannot wait for record by record. → §LIV.1
+- 📋 **D370** (deps: —) **Enrichers run on the serial publish thread, so a slow enricher serializes a run even when extraction is concurrent** — An enricher that calls a model or a remote service for a second per record makes a 10,000-record run take hours, whatever extractionConcurrency says. → §LIV.2
 
 ## Track X — Source configuration moves between instances
 
@@ -139,7 +140,9 @@ This track has no remaining pending tasks.
 - 📋 **D365** (deps: —) **The DB, web-crawler and assets imports and the console's Import ZIP refuse a plain JSON file** — Only the AEM import reads a .json since D360, so the export.json the others write must be zipped again before it can go back in. → §LVI.3
 - 📋 **D366** (deps: D363, D364, D365, D367, D368) **The source lists offer overlapping imports, and none says which existing sources a file will replace** — An operator must guess between Import JSON, Import ZIP and a replacing import before picking a file. → §LVI.4
 - 📋 **D367** (deps: D363) **No source import updates the sources a file names while keeping the others** — An import either skips what exists or replaces the whole set, so syncing a few sources deletes unrelated ones or needs deletions by hand. → §LVI.5
-- 📋 **D368** (deps: —) **The server imports silently ignore the JSON a source page exports for a single source** — They read only the sources array of export.json, so a single-source file imports nothing and reports no error. → §LVI.6
+- 📋 **D368** (deps: —) **A source import answers 200 for a file it cannot read or that names no source, and imports nothing** — Every exchange process logs its error and every import endpoint returns 200, so a wrong file looks imported and nobody learns why nothing appeared. → §LVI.6
+- 📋 **D371** (deps: D363) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7
+- 📋 **D372** (deps: —) **An imported source that omits localePaths, attributes or models fails the whole import with a NullPointerException** — A hand-written or trimmed source file is a normal input, and one missing list aborts every source after it. → §LVI.8
 
 ## Done when — D351
 
