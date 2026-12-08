@@ -18,6 +18,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.viglet.dumont.commons.utils.DumCommonsUtils;
 import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
+import com.viglet.dumont.connector.commons.exchange.DumSourceExchangeFile;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.commons.exchange.DumSourceReplacePlan;
@@ -124,6 +125,7 @@ public class DumAssetsExchangeProcess {
             java.nio.file.Files.createDirectories(tmpDir);
             tmpFile = tmpDir.resolve("assets-import-" + java.util.UUID.randomUUID() + ".json").toFile();
             multipartFile.transferTo(tmpFile);
+            DumSourceExchangeFile.normalize(tmpFile, "name");
             return action.apply(tmpFile);
         } catch (IOException e) {
             throw new DumSourceImportException("The uploaded file could not be read.", e);
@@ -132,10 +134,18 @@ public class DumAssetsExchangeProcess {
         }
     }
 
+    /** Whether the upload is a zip, told by its content and not its name (roadmap D368). */
+    private static boolean isZipUpload(MultipartFile multipartFile) {
+        try (java.io.InputStream content = multipartFile.getInputStream()) {
+            return DumSourceExchangeFile.isZip(content);
+        } catch (IOException e) {
+            throw new DumSourceImportException("The uploaded file could not be read.", e);
+        }
+    }
+
     /** Runs {@code action} on the upload's {@code export.json}, and cleans up what was extracted. */
     private <T> T withExportFile(MultipartFile multipartFile, java.util.function.Function<File, T> action) {
-        String originalName = multipartFile.getOriginalFilename();
-        if (originalName != null && originalName.toLowerCase(java.util.Locale.ROOT).endsWith(".json")) {
+        if (!isZipUpload(multipartFile)) {
             return withJsonUpload(multipartFile, action);
         }
         File extractFolder = DumSpringUtils.extractZipFile(multipartFile);
@@ -149,8 +159,10 @@ public class DumAssetsExchangeProcess {
                 }
             }
         }
+        File exportFile = new File(extractFolder, EXPORT_FILE);
         try {
-            return action.apply(new File(extractFolder, EXPORT_FILE));
+            DumSourceExchangeFile.normalize(exportFile, "name");
+            return action.apply(exportFile);
         } finally {
             try {
                 FileUtils.deleteDirectory(extractFolder);

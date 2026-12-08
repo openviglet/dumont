@@ -283,6 +283,41 @@ class DumAssetsExchangeProcessTest {
     }
 
     @Test
+    void anUploadInNoAcceptedShapeIsRefusedEvenWhenAdding(@TempDir Path tempDir) {
+        String previousUserDir = System.getProperty("user.dir");
+        System.setProperty("user.dir", tempDir.toAbsolutePath().toString());
+        try {
+            NamedMultipartFile wrong = new NamedMultipartFile("export.json",
+                    "{\"site\":\"Intranet\"}".getBytes(StandardCharsets.UTF_8));
+
+            DumSourceImportException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                    DumSourceImportException.class,
+                    () -> process.importFromMultipartFile(wrong, DumSourceImportMode.ADD));
+
+            assertThat(refused.getMessage()).contains("nothing was imported");
+            verify(repository, never()).save(any());
+        } finally {
+            System.setProperty("user.dir", previousUserDir);
+        }
+    }
+
+    @Test
+    void aSingleSourceObjectImportsAsThatSource(@TempDir Path tempDir) throws Exception {
+        String previousUserDir = System.getProperty("user.dir");
+        System.setProperty("user.dir", tempDir.toAbsolutePath().toString());
+        try (AutoCloseable restore = () -> System.setProperty("user.dir", previousUserDir)) {
+            when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+            byte[] single = JsonMapper.builder().build().writeValueAsBytes(fullExchange().toBuilder().id(null).build());
+
+            process.importFromMultipartFile(new NamedMultipartFile("docs.json", single), DumSourceImportMode.ADD);
+
+            ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+            verify(repository).save(saved.capture());
+            assertThat(saved.getValue().getName()).isEqualTo("Docs");
+        }
+    }
+
+    @Test
     void importFromMultipartFileImportsFlatZip(@TempDir Path tempDir) throws Exception {
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 

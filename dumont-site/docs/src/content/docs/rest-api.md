@@ -626,7 +626,13 @@ GET  /api/v2/{type}/source/export
 POST /api/v2/{type}/source/import?mode=add|replace|merge&dryRun=true|false
 ```
 
-Export downloads a ZIP holding `export.json` with every source of that type. Import takes that ZIP as the multipart `file`, or the `export.json` taken out of it (a file whose name ends in `.json`). In the console, the **Import ZIP or JSON** action of the AEM, database and web-crawler source lists accepts either.
+Export downloads a ZIP holding `export.json` with every source of that type. Import takes, as the multipart `file`, any of:
+
+- that ZIP;
+- the `export.json` taken out of it, an object with a `sources` array;
+- a single source object, with its `name` (`title` for a web-crawler source), which imports as that one source.
+
+The shape is read from the content, not the file name. An upload that is none of these, or does not parse, answers `400` naming the accepted shapes, in every mode and in a dry run, and nothing is imported. In the console, the **Import ZIP or JSON** action of the AEM, database and web-crawler source lists sends the file as it is.
 
 | `mode` | What happens |
 |--------|--------------|

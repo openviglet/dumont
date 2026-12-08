@@ -242,28 +242,6 @@ the source page's own Import/Export JSON stays. Strings in en and pt, and a case
 `test/source-archive.test.tsx`. Port Dumont 2026.2 DU12 and DU16 (`2012a6c9`,
 `426176a3`).
 
-### LVI.6 Imports refuse a file they cannot use (D368)
-
-First filed as "the server imports ignore the JSON a source page exports for a single
-source". Not true here: `exportSourceToJson` (`source-import-export.ts` ~247) already
-writes `{ "sources": [...] }`, which every server import reads.
-
-What is true is wider. All six `POST .../source/import` endpoints (AEM, DB, web-crawler,
-assets, catalog, EDS) call the exchange process and return `ResponseEntity.ok()`. The
-exchange processes catch parse errors and log them, and a JSON with no `sources` (or,
-for catalog, not an array) maps to nothing. So an unreadable zip, a flat legacy file or
-a source file of the wrong connector type all answer 200 and import nothing.
-
-Build: port Dumont 2026.2 DU15 (`dac67020`). Each exchange process detects the upload's
-shape by content, not extension: a zip, an `export.json` with `sources`, or a single
-source object, wrapped as a one-source exchange. A JSON that is none of these, or a file
-that does not parse, refuses with 400 naming the accepted shapes, in every mode
-including the dry run. A successful import answers how many sources it created,
-overwrote and skipped, which D366's report reads.
-
-Catalog and EDS take the same refusal; their shapes stay their own (a bare array, an EDS
-`export.json`).
-
 ### LVI.7 The AEM integration test runs in the build (D371)
 
 `aem/aem-plugin/src/test/.../api/DumAemSourceApiIT.java` exists, but the plugin's
@@ -325,6 +303,31 @@ Tests: per plugin, an API create and update with `"my source"` answer 400 and sa
 nothing; an `add` import of `[spaced, plain]` saves only `plain` (2026.2's
 `shouldSkipASourceWhoseNameHasWhitespace` in `DumAemExchangeProcessTest` is the shape).
 Docs: the REST page's Source Export and Import section says what an `add` import skips.
+
+### LVI.11 Catalog and EDS imports refuse a file they cannot use (D376)
+
+D368 made the AEM, DB, web-crawler and assets imports read the upload's shape by content
+and refuse, with 400 naming the accepted shapes, anything they cannot use. The catalog
+and EDS imports were left out: `DumCatalogSourceApi.importSources` and
+`DumEDSSourceApi.importSources` still call their exchange process and return
+`ResponseEntity.ok()`, and both exchange processes log a parse error and return. So a
+zip of the wrong connector, a flat legacy file or a broken JSON answers 200 and imports
+nothing.
+
+Build: in `DumCatalogExchangeProcess` and `DumEDSExchangeProcess`, throw
+`DumSourceImportException` (connector-commons `exchange`) for an upload that does not
+parse or is not their shape: a bare array of catalog sources (or an object with
+`sources`), and the EDS zip holding `export.json`. Each API catches it and answers 400
+with the message, as the four other source APIs do. Their shapes stay their own; this is
+the refusal only, not the import modes.
+
+Tests: per plugin, an upload of `{"site":"x"}`, of `not json` and of an empty zip answer
+400 and save nothing; a valid export still imports. Docs: the REST page's Source Export
+and Import section, and the catalog page's import row, say what is refused.
+
+Server-side counts of what an import created were in D368's first design; they are
+dropped, because D366's report reads the dry-run plan instead (as Dumont 2026.2 DU16
+did).
 
 ## LVII Academic repositories as sources (DSpace, OAI-PMH)
 
