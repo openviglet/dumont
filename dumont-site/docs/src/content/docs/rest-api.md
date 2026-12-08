@@ -623,7 +623,7 @@ The AEM, database, web-crawler and assets plugins each export and import their o
 
 ```
 GET  /api/v2/{type}/source/export
-POST /api/v2/{type}/source/import?mode=add|replace
+POST /api/v2/{type}/source/import?mode=add|replace&dryRun=true|false
 ```
 
 Export downloads a ZIP holding `export.json` with every source of that type. Import takes that ZIP as the multipart `file`; the AEM import also takes a plain `.json`.
@@ -634,6 +634,14 @@ Export downloads a ZIP holding `export.json` with every source of that type. Imp
 | `replace` | The file becomes the whole set for that type. Every existing source of the type is deleted and the file's sources are created, in one transaction. Ids are regenerated; names are kept, so indexing history, rules and statistics stay attached. |
 
 A replace is refused with `400` and changes nothing when the file cannot be read, or when a source name in it is blank, repeated, or (except for web-crawler sources, whose names are display titles) contains whitespace. The message names every offending entry. An unknown `mode` also answers `400`.
+
+To see what a replace would do before running it, send the same file with `mode=replace&dryRun=true`. Nothing is written, and the answer lists the source names by outcome:
+
+```json
+{ "create": ["manuals"], "overwrite": ["docs"], "remove": ["legacy"], "invalid": [] }
+```
+
+`remove` holds the sources the file does not name, which a replace would delete. A non-empty `invalid` means the replace itself would be refused. The dry run reads the file with the same matching code as the replace, so the two cannot disagree. `dryRun` with `mode=add`, or with a file that cannot be read, answers `400`.
 
 ---
 

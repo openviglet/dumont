@@ -185,14 +185,24 @@ public class DumDbSourceApi {
     /**
      * Imports a zip export. {@code mode=add} (the default) skips sources that exist;
      * {@code mode=replace} makes the file the whole set (roadmap D363). A refused file answers 400
-     * with the reason, and nothing is changed.
+     * with the reason, and nothing is changed. With {@code dryRun=true} (replace
+     * only, roadmap D364) nothing is written: the answer is what the replace would create,
+     * overwrite, remove, and which names it would refuse.
      */
     @PostMapping("/import")
     @Operation(summary = "Import DB Sources from ZIP")
     public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file,
-            @RequestParam(name = "mode", required = false) String mode) {
+            @RequestParam(name = "mode", required = false) String mode,
+            @RequestParam(name = "dryRun", defaultValue = "false") boolean dryRun) {
         try {
-            dumDbExchangeProcess.importFromMultipartFile(file, DumSourceImportMode.of(mode));
+            DumSourceImportMode importMode = DumSourceImportMode.of(mode);
+            if (dryRun) {
+                if (importMode != DumSourceImportMode.REPLACE) {
+                    throw new DumSourceImportException("dryRun previews mode=replace only.");
+                }
+                return ResponseEntity.ok(dumDbExchangeProcess.planFromMultipartFile(file));
+            }
+            dumDbExchangeProcess.importFromMultipartFile(file, importMode);
         } catch (DumSourceImportException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }

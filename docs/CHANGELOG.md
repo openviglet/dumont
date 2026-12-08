@@ -845,3 +845,4 @@
 - **D361** — The AEM source form and wizard, the DB, assets and catalog source forms refuse a name with whitespace before saving, and say it is the key in indexing and monitoring URLs.
 - **D362** — The AEM, DB and web-crawler source lists offer Export all (ZIP) and Import ZIP, also on an empty list, against each plugin's own export and import, and reload after an import.
 - **D363** — AEM, DB, web-crawler and assets imports take mode=replace: the file becomes the whole set in one transaction, and a bad file answers 400 and changes nothing.
+- **D364** — POST .../import?mode=replace&dryRun=true answers what the replace would create, overwrite, remove and refuse, through the same plan the write uses, and writes nothing.

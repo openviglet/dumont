@@ -37,6 +37,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
+import com.viglet.dumont.connector.commons.exchange.DumSourceReplacePlan;
 import com.viglet.dumont.connector.plugin.assets.DumAssetsPluginProcess;
 import com.viglet.dumont.connector.plugin.assets.api.dto.DumAssetsSourceRequest;
 import com.viglet.dumont.connector.plugin.assets.export.DumAssetsExchangeProcess;
@@ -181,14 +182,33 @@ class DumAssetsSourceApiTest {
     void exportAndImportDelegate() {
         api.export(null);
         verify(exchangeProcess).exportObject(null);
-        assertThat(api.importSources(null, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(api.importSources(null, null, false).getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(exchangeProcess).importFromMultipartFile(null, DumSourceImportMode.ADD);
     }
 
     @Test
     void importInReplaceModeDelegatesTheMode() {
-        assertThat(api.importSources(null, "replace").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(api.importSources(null, "replace", false).getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(exchangeProcess).importFromMultipartFile(null, DumSourceImportMode.REPLACE);
+    }
+
+    @Test
+    void aDryRunAnswersThePlanAndWritesNothing() {
+        DumSourceReplacePlan plan = new DumSourceReplacePlan(List.of("Docs"), List.of(), List.of("Legacy"), List.of());
+        when(exchangeProcess.planFromMultipartFile(null)).thenReturn(plan);
+
+        ResponseEntity<Object> response = api.importSources(null, "replace", true);
+
+        assertThat(response.getBody()).isEqualTo(plan);
+        verify(exchangeProcess, never()).importFromMultipartFile(any(), any());
+    }
+
+    @Test
+    void aDryRunOfAnAddImportAnswers400() {
+        assertThatThrownBy(() -> api.importSources(null, "add", true))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(exchangeProcess, never()).planFromMultipartFile(any());
     }
 
     @Test
@@ -196,10 +216,10 @@ class DumAssetsSourceApiTest {
         doThrow(new DumSourceImportException("refused")).when(exchangeProcess)
                 .importFromMultipartFile(null, DumSourceImportMode.REPLACE);
 
-        assertThatThrownBy(() -> api.importSources(null, "replace"))
+        assertThatThrownBy(() -> api.importSources(null, "replace", false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> api.importSources(null, "merge"))
+        assertThatThrownBy(() -> api.importSources(null, "merge", false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }

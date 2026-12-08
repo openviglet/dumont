@@ -188,7 +188,7 @@ class DumWCSourceApiTest {
     void exportAndImport() {
         api.export(null);
         verify(dumWCExchangeProcess).exportObject(null);
-        assertThat(api.importSources(null, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(api.importSources(null, null, false).getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(dumWCExchangeProcess).importFromMultipartFile(null, com.viglet.dumont.connector.commons.exchange.DumSourceImportMode.ADD);
     }
 }

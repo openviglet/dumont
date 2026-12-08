@@ -199,6 +199,31 @@ class DumAssetsExchangeProcessTest {
     }
 
     @Test
+    void aDryRunNamesWhatAReplaceWouldDoAndWritesNothing() {
+        when(repository.findAll()).thenReturn(List.of(sourceEntity(), sourceEntity().toBuilder().name("Legacy").build()));
+        DumAssetsSourceExchange spaced = fullExchange().toBuilder().name("My Docs").build();
+        DumAssetsSourceExchange fresh = fullExchange().toBuilder().name("Manuals").build();
+
+        var plan = process.planFromFile(writeJson(new DumAssetsExchange(List.of(fullExchange(), fresh, spaced))));
+
+        assertThat(plan.overwrite()).containsExactly("Docs");
+        assertThat(plan.create()).containsExactly("Manuals");
+        assertThat(plan.remove()).containsExactly("Legacy");
+        assertThat(plan.invalid()).containsExactly("My Docs");
+        verify(repository, never()).deleteAll();
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void aDryRunOfAnUnreadableFileIsRefused(@TempDir Path tempDir) throws Exception {
+        Path broken = tempDir.resolve("export.json");
+        Files.writeString(broken, "{ not json");
+        File file = broken.toFile();
+
+        org.junit.jupiter.api.Assertions.assertThrows(DumSourceImportException.class, () -> process.planFromFile(file));
+    }
+
+    @Test
     void replaceRefusesAnUnreadableFileInsteadOfSkippingIt(@TempDir Path tempDir) throws Exception {
         Path broken = tempDir.resolve("export.json");
         Files.writeString(broken, "{ not json");

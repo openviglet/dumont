@@ -221,19 +221,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.2 Dry run of a replacing import (D364)
-
-D363's `replace` deletes every source the file does not name and overwrites the rest, so
-the console has to say what a file will do before it does it, and today no endpoint can
-answer that without writing.
-
-Build: `POST .../import?mode=replace&dryRun=true` on each source API reads the file and
-answers `{ "create": [names], "overwrite": [names], "remove": [names], "invalid":
-[names] }` without touching the repository. It shares the matching code with the real
-import, so the preview and the write cannot disagree about which source is which. A file
-it cannot read answers 400 with the reason. Port Dumont 2026.2 DU10 (`1c89b928`): the
-dry run reads the same `DumSourceReplacePlan` the write uses.
-
 ### LVI.3 Plain JSON for every source import (D365)
 
 D360 made the AEM import read a plain `.json` (`importFromJsonUpload` in
