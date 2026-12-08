@@ -283,18 +283,3 @@ Tests: a full run with zero discovered ids and prior documents deindexes nothing
 carries the note; a run with at least one id still sweeps as today.
 
 ## LVIII Releases and links match what the site describes
-
-### LVIII.1 Dependency versions in the docs drift from the build (D373)
-
-The root `pom.xml` sets `tika.version` to 4.2.0, while the end-user docs state Apache
-Tika 3.2.3 in two places: the components table of `architecture.md` (~163) and the tech
-stack table of `developer-guide.md` (~20). A developer reading them looks up the wrong
-Tika API, and an operator checking which formats and OCR behaviour to expect reads
-release notes two major versions old.
-
-Build: correct both tables to the version the build uses. Better, stop stating a patch
-version that drifts on every dependency bump: say "Apache Tika 4" in prose, or have the
-site build read `tika.version` from the root `pom.xml`, the way the site already derives
-other facts from the repository. Check the other dependency versions those two tables
-name (Spring Boot, Java, React) against the build in the same pass, since they drift for
-the same reason.

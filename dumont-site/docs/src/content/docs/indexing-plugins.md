@@ -11,7 +11,7 @@ An **Indexing Plugin** is the output adapter that delivers processed documents f
 
 | Plugin | Target | Client Library | Use Case |
 |---|---|---|---|
-| **Viglet Turing** (default) | Viglet Turing | Viglet Turing Java SDK 2026.2.4 | Full enterprise search with GenAI, facets, spotlights |
+| **Viglet Turing** (default) | Viglet Turing | Viglet Turing Java SDK | Full enterprise search with GenAI, facets, spotlights |
 | **Solr** | Apache Solr | SolrJ 10.0.0 | Direct Solr indexing without Viglet Turing |
 | **Elasticsearch** | Elasticsearch | ES Java Client 9.3.2 | Direct Elasticsearch indexing without Viglet Turing |
 

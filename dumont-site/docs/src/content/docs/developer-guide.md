@@ -13,11 +13,11 @@ Viglet Dumont is fully open-source at [github.com/openviglet/dumont](https://git
 
 | Layer | Technology |
 |---|---|
-| **Backend** | Java 21 · Spring Boot 4.0.3 |
+| **Backend** | Java 21 · Spring Boot 4 |
 | **Message Queue** | Apache Artemis (embedded) |
 | **Database** | H2 (dev) · PostgreSQL (prod) |
-| **HTML Parsing** | JSoup 1.22.1 |
-| **Text Extraction** | Apache Tika 3.2.3 |
+| **HTML Parsing** | JSoup |
+| **Text Extraction** | Apache Tika 4 |
 | **Search Clients** | Viglet Turing Java SDK · SolrJ · ES Client |
 | **Console** | React 19 · TypeScript · Vite · Tailwind CSS v4 |
 | **Console components** | `@viglet/viglet-design-system` |
@@ -86,8 +86,8 @@ Viglet Dumont provides extension points at multiple levels:
 
 | Extension | Guide | Maven Artifact |
 |---|---|---|
-| **AEM extensions**: attribute extractors, model.json processors (with fluent API), delta date logic | [Extending the AEM Connector](/docs/extending-aem/) | `com.viglet.dumont:aem-commons:2026.2.3` |
-| **Database extensions**: custom row transformations during SQL import | [Extending the Database Connector](/docs/extending-database/) | `com.viglet.dumont:db-commons:2026.2.3` |
+| **AEM extensions**: attribute extractors, model.json processors (with fluent API), delta date logic | [Extending the AEM Connector](/docs/extending-aem/) | `com.viglet.dumont:aem-commons:<dumont version>` |
+| **Database extensions**: custom row transformations during SQL import | [Extending the Database Connector](/docs/extending-database/) | `com.viglet.dumont:db-commons:<dumont version>` |
 
 ### Platform-Level Extensions
 

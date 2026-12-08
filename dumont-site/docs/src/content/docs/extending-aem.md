@@ -16,7 +16,7 @@ To create custom AEM extensions, add `aem-commons` to your project:
 <dependency>
     <groupId>com.viglet.dumont</groupId>
     <artifactId>aem-commons</artifactId>
-    <version>2026.2.3</version>
+    <version>2026.3.2</version>
     <scope>compile</scope>
 </dependency>
 ```
@@ -714,7 +714,7 @@ Content found under each path is tagged with the corresponding locale.
         <dependency>
             <groupId>com.viglet.dumont</groupId>
             <artifactId>aem-commons</artifactId>
-            <version>2026.2.3</version>
+            <version>2026.3.2</version>
         </dependency>
     </dependencies>
 </project>

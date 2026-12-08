@@ -117,8 +117,6 @@ This track has no remaining pending tasks.
 
 ## Track T — Releases and links match what the site describes
 
-- 📋 **D373** (deps: —) **The docs name Apache Tika 3.2.3 while the build uses Tika 4.2.0** — Developers and operators reading the architecture and developer guide look up an API and format behaviour two major versions old. → §LVIII.1
-
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
 - 📋 **D377** (deps: —) **A full structured run whose discovery lists zero ids completes and sweeps away every document the source indexed** — An OAI repository whose index is briefly empty, as while DSpace rebuilds it, removes the whole source from search on its next full run. → §LVII.2

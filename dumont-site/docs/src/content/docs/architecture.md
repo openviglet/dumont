@@ -156,12 +156,12 @@ mid-task loses nothing.
 | Layer | Technology | Notes |
 |---|---|---|
 | **Runtime** | Java 21 | Minimum supported version |
-| **Framework** | Spring Boot 4.0.3 | JMS, caching, async, scheduling |
+| **Framework** | Spring Boot 4 | JMS, caching, async, scheduling |
 | **Message Broker** | Apache Artemis | Embedded, persistent queues |
 | **Database** | H2 (dev) / PostgreSQL (prod) | Indexing state, checksums, config |
-| **HTML Parsing** | JSoup 1.22.1 | Web Crawler |
-| **Text Extraction** | Apache Tika 3.2.3 | FileSystem: PDF, DOCX, images (OCR) |
-| **Search Clients** | Viglet Turing Java SDK, SolrJ 10.0.0, ES Client 9.3.2 | One active per deployment |
+| **HTML Parsing** | JSoup | Web Crawler |
+| **Text Extraction** | Apache Tika 4 | FileSystem: PDF, DOCX, images (OCR) |
+| **Search Clients** | Viglet Turing Java SDK, SolrJ 10, Elasticsearch Java client 9 | One active per deployment |
 | **Build** | Apache Maven | Multi-module project |
 | **Console** | React 19, Vite, Tailwind CSS v4 | Built into the connector's static resources |
 | **Console components** | `@viglet/viglet-design-system` | Shared with Viglet Turing and Viglet Shio, so the three look like one product |

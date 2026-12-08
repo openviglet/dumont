@@ -86,7 +86,7 @@ project key `viglet_dumont` (distinct from Turing's `viglet_turing`).
   `**/persistence/{dto,model}/**`. See `scripts/sonar/README.md`.
 
 ### Backend Conventions
-- **Spring Boot 4.0.5** with **Java 21**
+- **Spring Boot 4** with **Java 21**
 - Persistence: JPA/Hibernate with H2 (default), PostgreSQL optional
 - REST controllers in `api/` package with `@CrossOrigin(origins = "*")`
 - Use constructor injection (no `@Autowired` on fields)
