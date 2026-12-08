@@ -114,6 +114,45 @@ class DumEnrichmentChainTest {
         assertEquals("tagged", out.values().get("title"));
     }
 
+    /** D370: an enricher past the timeout leaves the record as it was, and the chain goes on. */
+    @Test
+    void anEnricherPastItsTimeoutIsDroppedAndCounted() {
+        DumEnricher slow = enricher("slow", r -> {
+            try {
+                Thread.sleep(5_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Map.of("title", "too late");
+        });
+        DumEnricher derive = enricher("derive", r -> Map.of("region", "Sul"));
+        DumEnrichmentChain chain = DumEnrichmentChain.of(slow, derive);
+
+        long start = System.nanoTime();
+        DumStructuredRecord out = chain.apply(source, baseRecord(), 100L);
+
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 2_000, "the slow call was cut off");
+        assertEquals("Algorithms", out.values().get("title"), "the late contribution is dropped");
+        assertEquals("Sul", out.values().get("region"), "the next enricher still runs");
+        assertEquals(1, chain.takeTimeouts(source));
+        assertEquals(0, chain.takeTimeouts(source), "reading the count resets it");
+    }
+
+    /** D370: with a timeout, a fast enricher contributes and a throwing one is still isolated. */
+    @Test
+    void aBoundedChainKeepsItsOtherGuarantees() {
+        DumEnricher boom = enricher("boom", r -> {
+            throw new IllegalStateException("kaboom");
+        });
+        DumEnricher derive = enricher("derive", r -> Map.of("region", "Norte"));
+        DumEnrichmentChain chain = DumEnrichmentChain.of(boom, derive);
+
+        DumStructuredRecord out = chain.apply(source, baseRecord(), 1_000L);
+
+        assertEquals("Norte", out.values().get("region"));
+        assertEquals(0, chain.takeTimeouts(source), "a throw is not a timeout");
+    }
+
     private static DumEnricher enricher(String name,
             java.util.function.Function<DumStructuredRecord, Map<String, Object>> fn) {
         return new DumEnricher() {

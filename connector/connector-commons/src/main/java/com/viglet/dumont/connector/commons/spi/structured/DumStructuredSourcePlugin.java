@@ -212,6 +212,16 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
     }
 
     /**
+     * Per-enricher wall-clock bound in milliseconds (roadmap <strong>D370</strong>). The default
+     * {@code 0} disables it. With a bound, an enricher call that overruns is cancelled, its
+     * contributions for that record are dropped, and the run record notes how many calls did.
+     * Enrichment runs on the extraction workers, outside {@link #extractionTimeoutMs()}.
+     */
+    protected long enrichmentTimeoutMs() {
+        return 0L;
+    }
+
+    /**
      * Failure-wave threshold (roadmap <strong>D34</strong>): when the fraction of <em>failed</em>
      * extractions over an otherwise-complete run reaches this ratio, the run finishes
      * <em>standalone</em> (no deindex) so a transient outage that dropped many ids keeps the prior
@@ -378,13 +388,15 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         // Bounded-concurrency extraction (roadmap D31): extract(id) may run on a small pool while
         // the consumer below — publish + snapshot/coverage/provenance capture — stays serial on
         // this thread, so capture remains single-threaded and order-independent. Default
-        // extractionConcurrency() == 1 keeps every adapter sequential.
+        // extractionConcurrency() == 1 keeps every adapter sequential. Enrichment runs on the
+        // extraction worker (D370), so a slow enricher is paid per thread, not per record.
         DumExtractionOutcome outcome;
+        long enrichmentTimeout = enrichmentTimeoutMs();
         try {
             outcome = DumBoundedExtraction.extractEach(structuredSource, structuredSource.discover(),
                     extractionConcurrency(), extractionTimeoutMs(),
-                    rec -> publish(structuredSource,
-                            resolved(resolution, enrichmentChain.apply(structuredSource, rec)),
+                    rec -> enrichmentChain.apply(structuredSource, rec, enrichmentTimeout),
+                    rec -> publish(structuredSource, resolved(resolution, rec),
                             session, snapshot, provenance, byType));
         } catch (RuntimeException e) {
             // An exception escaped the extraction loop — finish standalone (D33) so the
@@ -507,6 +519,11 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
     private List<String> runNotes(DumStructuredSource structuredSource) {
         List<String> notes = new ArrayList<>(structuredSource.runNotes());
         notes.addAll(enrichmentChain.runEnd(structuredSource));
+        int timedOut = enrichmentChain.takeTimeouts(structuredSource);
+        if (timedOut > 0) {
+            notes.add("%d enricher call(s) took longer than %d ms; their contributions were dropped"
+                    .formatted(timedOut, enrichmentTimeoutMs()));
+        }
         return notes;
     }
 
@@ -618,10 +635,12 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
             DumResolutionRun resolution = resolutionRun(structuredSource);
             DumConnectorSession session = newSession(structuredSource, resolution);
             contentId.forEach(id -> structuredSource.extract(id).ifPresentOrElse(
-                    rec -> publish(structuredSource,
-                            resolved(resolution, enrichmentChain.apply(structuredSource, rec)), session,
+                    rec -> publish(structuredSource, resolved(resolution,
+                            enrichmentChain.apply(structuredSource, rec, enrichmentTimeoutMs())), session,
                             null, null, null),
                     () -> log.warn("No record extracted for id '{}' in source '{}'", id, source)));
+            // Read so these calls are not reported by the next full run's record (D370).
+            enrichmentChain.takeTimeouts(structuredSource);
             dumConnectorContext.finishIndexing(session, true);
         }, () -> log.error("Structured source '{}' not found", source));
     }

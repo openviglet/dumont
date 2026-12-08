@@ -129,8 +129,7 @@ This track has no remaining pending tasks.
 
 ## Track W — Enrichment by external services
 
-- 📋 **D358** (deps: D370) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Document classification with OCR and model calls takes seconds to minutes per file, which a crawl cannot wait for record by record. → §LIV.1
-- 📋 **D370** (deps: —) **Enrichers run on the serial publish thread, so a slow enricher serializes a run even when extraction is concurrent** — An enricher that calls a model or a remote service for a second per record makes a 10,000-record run take hours, whatever extractionConcurrency says. → §LIV.2
+- 📋 **D358** (deps: D370 ✅) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Document classification with OCR and model calls takes seconds to minutes per file, which a crawl cannot wait for record by record. → §LIV.1
 
 ## Track X — Source configuration moves between instances
 

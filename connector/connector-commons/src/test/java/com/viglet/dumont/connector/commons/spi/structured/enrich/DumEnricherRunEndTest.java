@@ -70,6 +70,38 @@ class DumEnricherRunEndTest {
         assertEquals(List.of("2 location(s) unresolved"), context.notes, "the count restarts each run");
     }
 
+    /** D370: enricher calls past the plugin's timeout are counted in the run record. */
+    @Test
+    void enricherCallsPastTheTimeoutAreNotedInTheRunRecord() {
+        DumEnricher slowOnAtlantis = new DumEnricher() {
+            @Override
+            public String name() {
+                return "slow";
+            }
+
+            @Override
+            public Map<String, Object> enrich(DumStructuredSource source, DumStructuredRecord rec) {
+                if ("Atlantis".equals(rec.values().get("city"))) {
+                    try {
+                        Thread.sleep(5_000);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return Map.of("title", "seen");
+            }
+        };
+        CapturingContext context = new CapturingContext();
+        Plugin plugin = new Plugin(context, DumEnrichmentChain.of(slowOnAtlantis),
+                source(List.of(rec("1", "Recife"), rec("2", "Atlantis"))), 100L);
+
+        plugin.indexAll("jobs");
+
+        assertEquals(List.of("1 enricher call(s) took longer than 100 ms; their contributions were dropped"),
+                context.notes);
+        assertEquals(2, context.items.size(), "the record whose enricher timed out is still published");
+    }
+
     @Test
     void unchangedIdsAreKeptAliveBeforeTheSweepingFinish() {
         // D104: a quota-bound source lists only new items and names the older ones as unchanged.
@@ -206,10 +238,22 @@ class DumEnricherRunEndTest {
 
     private static final class Plugin extends DumStructuredSourcePlugin {
         private final DumStructuredSource source;
+        private final long enrichmentTimeoutMs;
 
         Plugin(DumConnectorContext context, DumEnrichmentChain chain, DumStructuredSource source) {
+            this(context, chain, source, 0L);
+        }
+
+        Plugin(DumConnectorContext context, DumEnrichmentChain chain, DumStructuredSource source,
+                long enrichmentTimeoutMs) {
             super(context, chain);
             this.source = source;
+            this.enrichmentTimeoutMs = enrichmentTimeoutMs;
+        }
+
+        @Override
+        protected long enrichmentTimeoutMs() {
+            return enrichmentTimeoutMs;
         }
 
         @Override

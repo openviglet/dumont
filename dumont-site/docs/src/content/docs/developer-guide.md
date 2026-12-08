@@ -126,7 +126,7 @@ for every structured source:
 |---|---|
 | **Schema as code** | The schema is the single declaration of every field. It becomes the attribute specs published with each document, and it is sent to the backend *before* the first document so fields exist as declared instead of being inferred from the first value seen |
 | **Conservative grounding** | A null, blank or empty value is dropped at the record boundary rather than indexed. A field is absent or it has a value, never `""` in a facet |
-| **Enrichment** | A chain of `DumEnricher`s runs between extract and publish, merging through the schema-bound builder so enrichment cannot break grounding, and a failing enricher is isolated |
+| **Enrichment** | A chain of `DumEnricher`s runs between extract and publish, merging through the schema-bound builder so enrichment cannot break grounding, and a failing enricher is isolated. It runs on the extraction workers, so with `extractionConcurrency()` above 1 a slow enricher overlaps like the fetches do, and an enricher that keeps state must make it thread-safe. Override `enrichmentTimeoutMs()` to bound each call: one that overruns adds nothing to that record, and the run record counts how many did |
 | **Safe partial runs** | An interrupted or failing run finishes *standalone*, skipping the deindex sweep, so the previous index survives instead of the un-visited ids being treated as removed |
 | **Coverage and drift** | Per-field coverage is recorded per run, so a layout change that silently stops extracting a field is reported instead of discovered months later |
 | **Dry-run preview** | A run can be previewed against the last full index's fingerprint before anything is published |

@@ -19,6 +19,14 @@ package com.viglet.dumont.connector.commons.spi.structured.enrich;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
@@ -49,7 +57,15 @@ import lombok.extern.slf4j.Slf4j;
  * </ul>
  *
  * <p>
- * The chain is immutable; build one per plugin and reuse it across records and runs.
+ * <strong>Concurrency and time (roadmap D370).</strong> The structured loop applies the chain on its
+ * extraction workers, so {@link #apply} runs for several records at once. With a timeout, each
+ * enricher call is bounded: one that overruns is cancelled, its contributions for that record are
+ * dropped, and it is counted for the source until {@link #takeTimeouts} reads the count into the
+ * run record.
+ *
+ * <p>
+ * The chain's enrichers are fixed; build one per plugin and reuse it across records and runs. Its
+ * only mutable state is the timeout count, kept per source.
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
@@ -59,7 +75,11 @@ public final class DumEnrichmentChain {
 
     private static final DumEnrichmentChain EMPTY = new DumEnrichmentChain(List.of());
 
+    /** Where a bounded enricher call runs: one virtual thread per call, so no pool to size. */
+    private static final ExecutorService BOUNDED = Executors.newVirtualThreadPerTaskExecutor();
+
     private final List<DumEnricher> enrichers;
+    private final Map<String, AtomicInteger> timeouts = new ConcurrentHashMap<>();
 
     private DumEnrichmentChain(List<DumEnricher> enrichers) {
         this.enrichers = List.copyOf(enrichers);
@@ -93,11 +113,29 @@ public final class DumEnrichmentChain {
      * chain is empty the input is returned as-is.
      */
     public DumStructuredRecord apply(DumStructuredSource source, DumStructuredRecord rec) {
+        return apply(source, rec, 0L);
+    }
+
+    /**
+     * As {@link #apply(DumStructuredSource, DumStructuredRecord)}, bounding each enricher call by
+     * {@code timeoutMs} (roadmap D370); {@code <= 0} leaves it unbounded. An enricher that overruns
+     * leaves the record as it was before that enricher, and the chain goes on with the next one.
+     */
+    public DumStructuredRecord apply(DumStructuredSource source, DumStructuredRecord rec, long timeoutMs) {
         DumStructuredRecord current = rec;
         for (DumEnricher enricher : enrichers) {
-            current = applyOne(enricher, source, current);
+            current = applyOne(enricher, source, current, timeoutMs);
         }
         return current;
+    }
+
+    /**
+     * How many enricher calls on {@code source} overran their timeout since the last read, and
+     * resets the count (roadmap D370).
+     */
+    public int takeTimeouts(DumStructuredSource source) {
+        AtomicInteger count = timeouts.remove(source.getSourceName());
+        return count == null ? 0 : count.get();
     }
 
     /**
@@ -160,13 +198,19 @@ public final class DumEnrichmentChain {
     }
 
     private DumStructuredRecord applyOne(DumEnricher enricher, DumStructuredSource source,
-            DumStructuredRecord rec) {
+            DumStructuredRecord rec, long timeoutMs) {
         if (!enricher.appliesTo(source)) {
             return rec;
         }
         Map<String, Object> contributions;
         try {
-            contributions = enricher.enrich(source, rec);
+            contributions = timeoutMs > 0 ? bounded(enricher, source, rec, timeoutMs)
+                    : enricher.enrich(source, rec);
+        } catch (EnricherTimeout e) {
+            timeouts.computeIfAbsent(source.getSourceName(), name -> new AtomicInteger()).incrementAndGet();
+            log.warn("Enricher '{}' took longer than {} ms on record '{}' in source '{}' - its contributions"
+                    + " were dropped", enricher.name(), timeoutMs, rec.id(), source.getSourceName());
+            return rec;
         } catch (RuntimeException e) {
             log.warn("Enricher '{}' failed on record '{}' in source '{}' — record left unchanged",
                     enricher.name(), rec.id(), source.getSourceName(), e);
@@ -176,6 +220,34 @@ public final class DumEnrichmentChain {
             return rec;
         }
         return merge(enricher, rec, contributions);
+    }
+
+    /** One enricher call bounded by {@code timeoutMs}; an overrun is cancelled and thrown as a timeout. */
+    private static Map<String, Object> bounded(DumEnricher enricher, DumStructuredSource source,
+            DumStructuredRecord rec, long timeoutMs) {
+        Future<Map<String, Object>> call = BOUNDED.submit(() -> enricher.enrich(source, rec));
+        try {
+            return call.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            call.cancel(true);
+            throw new EnricherTimeout();
+        } catch (InterruptedException e) {
+            call.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while enriching", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            throw cause instanceof RuntimeException runtime ? runtime : new IllegalStateException(cause);
+        }
+    }
+
+    /** An enricher call that overran its timeout (D370). */
+    private static final class EnricherTimeout extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        EnricherTimeout() {
+            super(null, null, false, false);
+        }
     }
 
     private DumStructuredRecord merge(DumEnricher enricher, DumStructuredRecord rec,

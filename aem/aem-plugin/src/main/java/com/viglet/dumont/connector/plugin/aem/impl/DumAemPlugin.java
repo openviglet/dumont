@@ -257,15 +257,16 @@ public class DumAemPlugin extends DumStructuredSourcePlugin {
      * {@code extract(id)} is one {@code infinity.json} fetch, so a large source overlaps those
      * fetches instead of serialising them; the publish + capture callback stays serial on this
      * thread, so coverage/provenance capture remains single-threaded and order-independent.
+     * Enrichment runs on the extraction worker (roadmap <strong>D370</strong>), so an enricher's
+     * latency overlaps the same way.
      */
     private DumExtractionOutcome indexEnvironment(DumAemStructuredSource structuredSource,
             List<String> contentIds, DumConnectorSession session, DumPreviewSnapshot.Builder snapshot,
             DumProvenanceSnapshot.Builder provenance, DumContentTypeCoverageRecorder byType) {
         return DumBoundedExtraction.extractEach(structuredSource, contentIds, extractionConcurrency(),
                 extractionTimeoutMs(),
-                extracted -> publish(structuredSource,
-                        enrichmentChain.apply(structuredSource, extracted), session, snapshot,
-                        provenance, byType));
+                extracted -> enrichmentChain.apply(structuredSource, extracted, enrichmentTimeoutMs()),
+                enriched -> publish(structuredSource, enriched, session, snapshot, provenance, byType));
     }
 
     /**

@@ -16,6 +16,7 @@
 
 package com.viglet.dumont.connector.commons.spi.structured;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -31,8 +32,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -82,6 +85,14 @@ import lombok.extern.slf4j.Slf4j;
  * timeout is configured the run always uses the pool — even at {@code concurrency <= 1} — since a
  * bound cannot be enforced on an inline call.
  *
+ * <p>
+ * <strong>Enrichment on the worker (roadmap D370).</strong> An optional {@code enrich} step runs
+ * on the same worker right after {@code extract(id)}, so a slow enricher is paid once per thread
+ * rather than once per record on the serial consumer. The consumer still receives every record
+ * serially, already enriched. The D34 timeout bounds the extraction alone: once {@code extract(id)}
+ * returns, the record's deadline is dropped, so an enricher never turns a fetched record into a
+ * failed one (the enrichment chain bounds itself, per enricher).
+ *
  * @author Alexandre Oliveira
  * @since 2026.3.1
  */
@@ -125,6 +136,19 @@ public final class DumBoundedExtraction {
      */
     public static DumExtractionOutcome extractEach(DumStructuredSource source, List<String> contentIds,
             int concurrency, long perExtractTimeoutMs, Consumer<DumStructuredRecord> consumer) {
+        return extractEach(source, contentIds, concurrency, perExtractTimeoutMs, UnaryOperator.identity(),
+                consumer);
+    }
+
+    /**
+     * As {@link #extractEach(DumStructuredSource, List, int, long, Consumer)}, with {@code enrich}
+     * applied to each extracted record on the extraction worker, before the serial consumer sees it
+     * (roadmap <strong>D370</strong>). {@code enrich} must be safe to call from several threads at
+     * once; it is outside the per-extract timeout.
+     */
+    public static DumExtractionOutcome extractEach(DumStructuredSource source, List<String> contentIds,
+            int concurrency, long perExtractTimeoutMs, UnaryOperator<DumStructuredRecord> enrich,
+            Consumer<DumStructuredRecord> consumer) {
         if (contentIds == null || contentIds.isEmpty()) {
             return DumExtractionOutcome.completed(0);
         }
@@ -133,14 +157,15 @@ public final class DumBoundedExtraction {
         // a timeout configured we always use the pool — even at one thread — because a per-extract
         // bound cannot be enforced on an inline call (D34).
         if (!timed && (concurrency <= 1 || contentIds.size() == 1)) {
-            return runSequential(source, contentIds, consumer);
+            return runSequential(source, contentIds, enrich, consumer);
         }
         int threads = Math.clamp(concurrency, 1, contentIds.size());
-        return runParallel(source, contentIds, threads, perExtractTimeoutMs, consumer);
+        return runParallel(source, contentIds, threads, perExtractTimeoutMs, enrich, consumer);
     }
 
     private static DumExtractionOutcome runSequential(DumStructuredSource source,
-            List<String> contentIds, Consumer<DumStructuredRecord> consumer) {
+            List<String> contentIds, UnaryOperator<DumStructuredRecord> enrich,
+            Consumer<DumStructuredRecord> consumer) {
         int total = contentIds.size();
         int processed = 0;
         int failed = 0;
@@ -150,7 +175,7 @@ public final class DumBoundedExtraction {
             if (Thread.currentThread().isInterrupted()) {
                 return DumExtractionOutcome.interrupted(total, processed, failed);
             }
-            Extraction extraction = extractOne(source, id);
+            Extraction extraction = extractOne(source, id, null, enrich);
             if (extraction.failed()) {
                 failed++;
             }
@@ -163,7 +188,8 @@ public final class DumBoundedExtraction {
     }
 
     private static DumExtractionOutcome runParallel(DumStructuredSource source,
-            List<String> contentIds, int threads, long timeoutMs, Consumer<DumStructuredRecord> consumer) {
+            List<String> contentIds, int threads, long timeoutMs, UnaryOperator<DumStructuredRecord> enrich,
+            Consumer<DumStructuredRecord> consumer) {
         int total = contentIds.size();
         int processed = 0;
         int failed = 0;
@@ -176,16 +202,21 @@ public final class DumBoundedExtraction {
             // the Future returned by submit — the same object the completion service hands back.
             Set<Future<Extraction>> live = new LinkedHashSet<>();
             Map<Future<Extraction>, Long> deadlines = new HashMap<>();
+            // Set by the worker once extract(id) returned: the deadline bounds that phase alone (D370).
+            Map<Future<Extraction>, AtomicBoolean> extracted = new HashMap<>();
+            Work work = new Work(completion, source, live, deadlines, extracted, timeoutMs, enrich);
             Iterator<String> ids = contentIds.iterator();
             // Prime the pool: keep at most `threads` extractions in flight so completed-but-unconsumed
             // records cannot pile up unbounded while the (serial) consumer catches up.
             while (ids.hasNext() && live.size() < threads) {
-                submit(completion, source, ids.next(), live, deadlines, timeoutMs);
+                submit(work, ids.next());
             }
             while (!live.isEmpty()) {
                 Future<Extraction> done;
                 try {
-                    done = timed ? completion.poll(pollWaitMs(deadlines), TimeUnit.MILLISECONDS)
+                    // With every in-flight record past its extraction, nothing can expire: block.
+                    done = timed && !deadlines.isEmpty()
+                            ? completion.poll(pollWaitMs(deadlines), TimeUnit.MILLISECONDS)
                             : completion.take();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -195,7 +226,7 @@ public final class DumBoundedExtraction {
                 if (done == null) {
                     // The poll window elapsed: cancel every extraction past its deadline. Each is one
                     // visited id that failed, so it counts toward both processed and failed (D34).
-                    int expired = cancelExpired(live, deadlines, source, timeoutMs, ids, completion);
+                    int expired = cancelExpired(work, ids);
                     failed += expired;
                     processed += expired;
                     continue;
@@ -206,6 +237,7 @@ public final class DumBoundedExtraction {
                     continue;
                 }
                 deadlines.remove(done);
+                extracted.remove(done);
                 Extraction extraction = consume(done, source);
                 if (extraction.failed()) {
                     failed++;
@@ -215,7 +247,7 @@ public final class DumBoundedExtraction {
                 }
                 processed++;
                 if (ids.hasNext()) {
-                    submit(completion, source, ids.next(), live, deadlines, timeoutMs);
+                    submit(work, ids.next());
                 }
             }
         } finally {
@@ -225,13 +257,21 @@ public final class DumBoundedExtraction {
                 : DumExtractionOutcome.completed(total, failed);
     }
 
-    private static void submit(ExecutorCompletionService<Extraction> completion,
-            DumStructuredSource source, String contentId, Set<Future<Extraction>> live,
-            Map<Future<Extraction>, Long> deadlines, long timeoutMs) {
-        Future<Extraction> future = completion.submit(() -> extractOne(source, contentId));
-        live.add(future);
-        if (timeoutMs > 0) {
-            deadlines.put(future, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs));
+    /** What every submission of one parallel run shares. */
+    private record Work(ExecutorCompletionService<Extraction> completion, DumStructuredSource source,
+            Set<Future<Extraction>> live, Map<Future<Extraction>, Long> deadlines,
+            Map<Future<Extraction>, AtomicBoolean> extracted, long timeoutMs,
+            UnaryOperator<DumStructuredRecord> enrich) {
+    }
+
+    private static void submit(Work work, String contentId) {
+        AtomicBoolean done = new AtomicBoolean();
+        Future<Extraction> future = work.completion()
+                .submit(() -> extractOne(work.source(), contentId, done, work.enrich()));
+        work.live().add(future);
+        if (work.timeoutMs() > 0) {
+            work.deadlines().put(future, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(work.timeoutMs()));
+            work.extracted().put(future, done);
         }
     }
 
@@ -257,28 +297,37 @@ public final class DumBoundedExtraction {
      * deadline is never miscounted as a timeout. Returns the number cancelled (each counts as one
      * failed and one processed id).
      */
-    private static int cancelExpired(Set<Future<Extraction>> live,
-            Map<Future<Extraction>, Long> deadlines, DumStructuredSource source, long timeoutMs,
-            Iterator<String> ids, ExecutorCompletionService<Extraction> completion) {
+    private static int cancelExpired(Work work, Iterator<String> ids) {
         long now = System.nanoTime();
         int cancelled = 0;
-        Iterator<Map.Entry<Future<Extraction>, Long>> it = deadlines.entrySet().iterator();
+        List<String> replacements = new ArrayList<>();
+        Iterator<Map.Entry<Future<Extraction>, Long>> it = work.deadlines().entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<Future<Extraction>, Long> entry = it.next();
             Future<Extraction> expired = entry.getKey();
+            AtomicBoolean extracted = work.extracted().get(expired);
+            if (extracted != null && extracted.get()) {
+                // Past extract(id) and into enrichment (D370): the deadline no longer applies.
+                it.remove();
+                work.extracted().remove(expired);
+                continue;
+            }
             if (entry.getValue() > now || expired.isDone()) {
                 continue;
             }
             expired.cancel(true);
             it.remove();
-            live.remove(expired);
+            work.extracted().remove(expired);
+            work.live().remove(expired);
             cancelled++;
-            log.warn("Extraction timed out after {} ms in source '{}' — counted as failed", timeoutMs,
-                    source.getSourceName());
+            log.warn("Extraction timed out after {} ms in source '{}' — counted as failed", work.timeoutMs(),
+                    work.source().getSourceName());
             if (ids.hasNext()) {
-                submit(completion, source, ids.next(), live, deadlines, timeoutMs);
+                replacements.add(ids.next());
             }
         }
+        // Submitted after the walk, since a submission adds to the map being walked.
+        replacements.forEach(id -> submit(work, id));
         return cancelled;
     }
 
@@ -299,15 +348,19 @@ public final class DumBoundedExtraction {
         }
     }
 
-    private static Extraction extractOne(DumStructuredSource source, String contentId) {
+    private static Extraction extractOne(DumStructuredSource source, String contentId,
+            AtomicBoolean extracted, UnaryOperator<DumStructuredRecord> enrich) {
         try {
             Optional<DumStructuredRecord> rec = source.extract(contentId);
+            if (extracted != null) {
+                extracted.set(true);
+            }
             if (rec.isEmpty()) {
                 log.warn("No record extracted for id '{}' in source '{}'", contentId,
                         source.getSourceName());
                 return Extraction.empty();
             }
-            return Extraction.of(rec.get());
+            return Extraction.of(enrich.apply(rec.get()));
         } catch (RuntimeException e) {
             log.warn("Extraction failed for id '{}' in source '{}': {}", contentId,
                     source.getSourceName(), e.toString());

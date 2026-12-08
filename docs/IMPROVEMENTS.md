@@ -185,29 +185,6 @@ Edges, as tests:
 
 No workaround written yet: the consumer waits on this line for its Dumont integration.
 
-### LIV.2 Enrichment runs on the publish thread (D370)
-
-`DumStructuredSourcePlugin.run` passes `enrichmentChain.apply(...)` inside the consumer
-that `DumBoundedExtraction.extractEach` calls on its own thread (~384-388). D31 moved
-`extract(id)` onto a bounded pool and kept the consumer serial so snapshot, coverage and
-provenance capture stay single-threaded. Enrichment was left on that serial side, so an
-enricher's latency adds up record by record: AEM extracts on a pool and still waits on
-every enricher in turn.
-
-Build: run the chain on the extraction worker, right after `extract(id)`, so the
-consumer receives an enriched record and capture stays serial as D31 wants. A
-per-enricher timeout, off by default as D34's is, drops that enricher's contributions
-for the record and counts it in the run record. The preview (`DumStructuredPreviewer`)
-keeps its own call.
-
-Edges, as tests: an enricher that keeps per-run state must be safe across workers, and
-`DumEnricher`'s javadoc says so; with `extractionConcurrency() == 1` the order and
-output are unchanged; an enricher that throws still leaves the record unchanged; a
-timed-out enricher does not fail the record.
-
-This covers seconds per record. Minutes per record, waiting on an external service, is
-D358.
-
 ## LV Source configuration moves between instances
 
 Moving a set of sources from one Dumont instance to another (development to production,

@@ -41,6 +41,13 @@ import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
  * match, the classifier is unsure, the LLM call failed) it returns no contribution for that field
  * rather than inventing one. This mirrors cursarei's {@code enrich_course} / {@code llm_area} step.
  *
+ * <p>
+ * <strong>Threads (roadmap D370).</strong> {@link #enrich} runs on the structured loop's extraction
+ * workers, so with {@code extractionConcurrency() > 1} it is called for several records at once.
+ * An enricher that keeps state across calls (a per-run count, a call budget, a cache) must make
+ * that state safe for concurrent use. A plugin may also bound each call by
+ * {@code enrichmentTimeoutMs()}; a call past it is interrupted and its contributions are dropped.
+ *
  * @author Alexandre Oliveira
  * @since 2026.3.1
  */

@@ -25,6 +25,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
@@ -130,6 +132,74 @@ class DumBoundedExtractionTest {
         assertEquals(1, outcome.failed(), "exactly the hung extraction is counted as failed");
         assertEquals(5, consumed.size(), "every non-hung id reaches the consumer");
         assertFalse(consumed.contains("id3"), "the hung id yields no record");
+    }
+
+    /** D370: enrichment runs on the extraction workers, so its latency overlaps too. */
+    @Test
+    @Timeout(10)
+    void enrichmentRunsOnTheWorkersAndTheConsumerReceivesTheEnrichedRecord() {
+        SlowSource source = new SlowSource(ids(12), 0);
+        Set<String> enrichThreads = ConcurrentHashMap.newKeySet();
+        AtomicInteger inEnrich = new AtomicInteger();
+        AtomicInteger maxInEnrich = new AtomicInteger();
+        List<String> titles = new ArrayList<>();
+        String caller = Thread.currentThread().getName();
+
+        long start = System.nanoTime();
+        DumBoundedExtraction.extractEach(source, source.discover(), 6, 0L, rec -> {
+            enrichThreads.add(Thread.currentThread().getName());
+            maxInEnrich.accumulateAndGet(inEnrich.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            inEnrich.decrementAndGet();
+            return rec.toBuilder().set("title", "enriched " + rec.id()).build();
+        }, rec -> titles.add((String) rec.values().get("title")));
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertEquals(12, titles.size());
+        assertTrue(titles.stream().allMatch(title -> title.startsWith("enriched ")),
+                "the consumer sees the enriched record");
+        assertFalse(enrichThreads.contains(caller), "enrichment never runs on the consumer's thread");
+        assertTrue(maxInEnrich.get() > 1, "enrichers ran for several records at once");
+        assertTrue(elapsedMs < 1_000, "12 enrichments of 100ms overlapped (was " + elapsedMs + "ms)");
+    }
+
+    /** D370: at concurrency one, enrichment keeps discovery order and changes nothing else. */
+    @Test
+    void sequentialEnrichmentKeepsTheOrder() {
+        SlowSource source = new SlowSource(ids(4), 0);
+        List<String> titles = new ArrayList<>();
+
+        DumBoundedExtraction.extractEach(source, source.discover(), 1, 0L,
+                rec -> rec.toBuilder().set("title", "e-" + rec.id()).build(),
+                rec -> titles.add((String) rec.values().get("title")));
+
+        assertEquals(List.of("e-id0", "e-id1", "e-id2", "e-id3"), titles);
+    }
+
+    /** D370: the extraction timeout bounds extract(id) alone, never a slow enricher after it. */
+    @Test
+    @Timeout(10)
+    void theExtractionTimeoutDoesNotCountEnrichment() {
+        SlowSource source = new SlowSource(ids(3), 0);
+        List<String> consumed = new ArrayList<>();
+
+        DumExtractionOutcome outcome = DumBoundedExtraction.extractEach(source, source.discover(), 2, 100L,
+                rec -> {
+                    try {
+                        Thread.sleep(400);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return rec;
+                }, rec -> consumed.add(rec.id()));
+
+        assertTrue(outcome.completed());
+        assertEquals(0, outcome.failed(), "a slow enricher is not a failed extraction");
+        assertEquals(3, consumed.size());
     }
 
     @Test
