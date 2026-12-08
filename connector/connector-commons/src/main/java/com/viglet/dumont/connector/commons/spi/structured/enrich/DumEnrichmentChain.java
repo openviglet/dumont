@@ -16,6 +16,7 @@
 
 package com.viglet.dumont.connector.commons.spi.structured.enrich;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +71,9 @@ import lombok.extern.slf4j.Slf4j;
  * ({@link #withPendingStore}), an enricher may answer {@link DumPending}: the chain records the
  * wait, marks the record pending and goes on with the next enricher. While the wait is open the
  * enricher is not called again for that record; once {@link #answer} stored the contributions, the
- * next pass over the record merges them instead of calling it, and forgets the wait.
+ * next pass over the record merges them instead of calling it, and forgets the wait. Given a limit,
+ * a wait older than it is given up: the record goes on without that enricher's contributions and
+ * the expiry is counted ({@link #takeExpired}). Without one the record is held until the answer.
  *
  * <p>
  * The chain's enrichers are fixed; build one per plugin and reuse it across records and runs. Its
@@ -91,6 +94,7 @@ public final class DumEnrichmentChain {
     private final DumPendingEnrichmentStore pendingStore;
     private final Map<String, AtomicInteger> timeouts = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> pendings = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> expired = new ConcurrentHashMap<>();
 
     private DumEnrichmentChain(List<DumEnricher> enrichers) {
         this(enrichers, null);
@@ -146,7 +150,16 @@ public final class DumEnrichmentChain {
      * leaves the record as it was before that enricher, and the chain goes on with the next one.
      */
     public DumStructuredRecord apply(DumStructuredSource source, DumStructuredRecord rec, long timeoutMs) {
-        return apply(source, rec, timeoutMs, true);
+        return apply(source, rec, timeoutMs, null, true);
+    }
+
+    /**
+     * As {@link #apply(DumStructuredSource, DumStructuredRecord, long)}, giving up any wait older
+     * than {@code pendingLimit} (roadmap D358); {@code null} holds the record until the answer.
+     */
+    public DumStructuredRecord apply(DumStructuredSource source, DumStructuredRecord rec, long timeoutMs,
+            Duration pendingLimit) {
+        return apply(source, rec, timeoutMs, pendingLimit, true);
     }
 
     /**
@@ -154,16 +167,25 @@ public final class DumEnrichmentChain {
      * marks the record pending, but nothing is written to the store and nothing is counted.
      */
     public DumStructuredRecord preview(DumStructuredSource source, DumStructuredRecord rec) {
-        return apply(source, rec, 0L, false);
+        return apply(source, rec, 0L, null, false);
     }
 
     private DumStructuredRecord apply(DumStructuredSource source, DumStructuredRecord rec, long timeoutMs,
-            boolean writes) {
+            Duration pendingLimit, boolean writes) {
         DumStructuredRecord current = rec;
         for (DumEnricher enricher : enrichers) {
-            current = applyOne(enricher, source, current, timeoutMs, writes);
+            current = applyOne(enricher, source, current, timeoutMs, pendingLimit, writes);
         }
         return current;
+    }
+
+    /**
+     * How many waits on {@code source} were given up for passing their limit since the last read,
+     * and resets the count (roadmap D358).
+     */
+    public int takeExpired(DumStructuredSource source) {
+        AtomicInteger count = expired.remove(source.getSourceName());
+        return count == null ? 0 : count.get();
     }
 
     /**
@@ -259,14 +281,14 @@ public final class DumEnrichmentChain {
     }
 
     private DumStructuredRecord applyOne(DumEnricher enricher, DumStructuredSource source,
-            DumStructuredRecord rec, long timeoutMs, boolean writes) {
+            DumStructuredRecord rec, long timeoutMs, Duration pendingLimit, boolean writes) {
         if (!enricher.appliesTo(source)) {
             return rec;
         }
         Optional<DumPendingEnrichmentStore.Entry> waiting = pendingStore == null ? Optional.empty()
                 : pendingStore.find(source.getSourceName(), rec.id(), enricher.name());
         if (waiting.isPresent()) {
-            return resume(enricher, source, rec, waiting.get(), writes);
+            return resume(enricher, source, rec, waiting.get(), pendingLimit, writes);
         }
         Map<String, Object> contributions;
         try {
@@ -304,8 +326,18 @@ public final class DumEnrichmentChain {
 
     /** A record whose enricher already has a wait on file: still waiting, or answered. */
     private DumStructuredRecord resume(DumEnricher enricher, DumStructuredSource source, DumStructuredRecord rec,
-            DumPendingEnrichmentStore.Entry entry, boolean writes) {
+            DumPendingEnrichmentStore.Entry entry, Duration pendingLimit, boolean writes) {
         if (!entry.answered()) {
+            if (pendingLimit != null && entry.since().plus(pendingLimit).isBefore(Instant.now())) {
+                // Waited past the source's limit: go on without this enricher, and say so.
+                if (writes) {
+                    pendingStore.remove(source.getSourceName(), rec.id(), enricher.name());
+                    expired.computeIfAbsent(source.getSourceName(), name -> new AtomicInteger()).incrementAndGet();
+                }
+                log.warn("Enricher '{}' gave no answer for record '{}' in source '{}' within {} - published"
+                        + " without it", enricher.name(), rec.id(), source.getSourceName(), pendingLimit);
+                return rec;
+            }
             return markPending(source, rec, entry.correlationId(), writes);
         }
         if (writes) {

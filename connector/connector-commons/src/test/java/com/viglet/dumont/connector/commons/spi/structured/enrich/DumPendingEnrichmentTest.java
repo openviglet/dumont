@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -108,6 +110,35 @@ class DumPendingEnrichmentTest {
     }
 
     @Test
+    void aWaitPastTheSourcesLimitIsGivenUpAndTheRecordPublishedWithoutIt() {
+        Plugin limited = new Plugin(context, DumEnrichmentChain.of(classifier).withPendingStore(store),
+                source(records), Duration.ofHours(1));
+        store.pending("docs", "1", "classifier", "job-1", Instant.now().minus(Duration.ofHours(2)));
+        store.pending("docs", "2", "classifier", "job-2", Instant.now());
+
+        limited.indexAll("docs");
+
+        assertEquals(1, context.items.size(), "the expired record is published, the fresh one still waits");
+        assertEquals(List.of("2"), context.keptAlive);
+        assertTrue(store.find("docs", "1", "classifier").isEmpty(), "the expired wait is forgotten");
+        assertEquals(0, classifier.calls.get(), "neither record called the enricher again this run");
+        assertEquals(List.of(
+                "1 record(s) wait for an asynchronous enricher and are published when it answers",
+                "1 record(s) published without an asynchronous enricher that gave no answer within PT1H"),
+                context.notes);
+    }
+
+    @Test
+    void withoutALimitAnOldWaitIsStillHeld() {
+        store.pending("docs", "1", "classifier", "job-1", Instant.now().minus(Duration.ofDays(30)));
+
+        plugin.indexAll("docs");
+
+        assertTrue(store.find("docs", "1", "classifier").isPresent());
+        assertTrue(context.keptAlive.contains("1"));
+    }
+
+    @Test
     void thePreviewShowsTheRecordPendingAndWritesNothing() {
         DumEnrichmentChain chain = DumEnrichmentChain.of(classifier).withPendingStore(store);
 
@@ -184,10 +215,22 @@ class DumPendingEnrichmentTest {
 
     private static final class Plugin extends DumStructuredSourcePlugin {
         private final DumStructuredSource source;
+        private final Duration pendingLimit;
 
         Plugin(DumConnectorContext context, DumEnrichmentChain chain, DumStructuredSource source) {
+            this(context, chain, source, null);
+        }
+
+        Plugin(DumConnectorContext context, DumEnrichmentChain chain, DumStructuredSource source,
+                Duration pendingLimit) {
             super(context, chain);
             this.source = source;
+            this.pendingLimit = pendingLimit;
+        }
+
+        @Override
+        protected Duration pendingLimit(DumStructuredSource structuredSource) {
+            return pendingLimit;
         }
 
         @Override

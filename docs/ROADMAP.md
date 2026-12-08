@@ -129,7 +129,7 @@ This track has no remaining pending tasks.
 
 ## Track W — Enrichment by external services
 
-- ⏳ **D358** (deps: D370 ✅) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Still to build: a JPA store that survives restarts, a REST callback, polling, the publish-or-hold timeout per source, and holding pending records in the AEM run path. → §LIV.1
+- 🛠 **D358** (deps: D370 ✅) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Still to build: a JPA store that survives restarts, a REST callback that calls completeEnrichment, and polling for services that do not call back. → §LIV.1
 
 ## Track X — Source configuration moves between instances
 
@@ -154,12 +154,6 @@ This track has no remaining pending tasks.
   the in-memory one in the app, and a callback endpoint calls completeEnrichment; a test
   restarts the context between the pending run and the answer, and the record is
   published.
-- **A record with no answer is published or held after a per-source time** A test lets
-  the wait expire under each policy: publish sends the record without the contributions,
-  hold keeps it back, and the run record states which.
-- **The AEM run path holds pending records too** An AEM run with a pending enricher
-  publishes nothing for that record and keeps its document alive, as the generic
-  structured loop already does.
 
 ## Non-goals (do NOT add as tasks)
 

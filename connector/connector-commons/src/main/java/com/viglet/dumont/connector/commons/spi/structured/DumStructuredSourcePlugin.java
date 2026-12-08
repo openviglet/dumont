@@ -16,6 +16,7 @@
 
 package com.viglet.dumont.connector.commons.spi.structured;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -223,6 +224,15 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
     }
 
     /**
+     * How long a record of {@code source} may wait on an asynchronous enricher (roadmap
+     * <strong>D358</strong>) before it is published without that enricher's contributions. The
+     * default {@code null} holds it until the answer arrives, its previous document kept alive.
+     */
+    protected Duration pendingLimit(DumStructuredSource source) {
+        return null;
+    }
+
+    /**
      * Failure-wave threshold (roadmap <strong>D34</strong>): when the fraction of <em>failed</em>
      * extractions over an otherwise-complete run reaches this ratio, the run finishes
      * <em>standalone</em> (no deindex) so a transient outage that dropped many ids keeps the prior
@@ -407,12 +417,13 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         // extraction worker (D370), so a slow enricher is paid per thread, not per record.
         DumExtractionOutcome outcome;
         long enrichmentTimeout = enrichmentTimeoutMs();
+        Duration pendingLimit = pendingLimit(structuredSource);
         // D358: a record waiting on an asynchronous enricher is held back, its last document kept.
         List<String> pending = new ArrayList<>();
         try {
             outcome = DumBoundedExtraction.extractEach(structuredSource, structuredSource.discover(),
                     extractionConcurrency(), extractionTimeoutMs(),
-                    rec -> enrichmentChain.apply(structuredSource, rec, enrichmentTimeout),
+                    rec -> enrichmentChain.apply(structuredSource, rec, enrichmentTimeout, pendingLimit),
                     rec -> {
                         if (DumPending.isPending(rec)) {
                             pending.add(rec.id());
@@ -548,6 +559,11 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
             notes.add("%d record(s) wait for an asynchronous enricher and are published when it answers"
                     .formatted(waiting));
         }
+        int expiredWaits = enrichmentChain.takeExpired(structuredSource);
+        if (expiredWaits > 0) {
+            notes.add("%d record(s) published without an asynchronous enricher that gave no answer within %s"
+                    .formatted(expiredWaits, pendingLimit(structuredSource)));
+        }
         int timedOut = enrichmentChain.takeTimeouts(structuredSource);
         if (timedOut > 0) {
             notes.add("%d enricher call(s) took longer than %d ms; their contributions were dropped"
@@ -664,7 +680,8 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
             DumResolutionRun resolution = resolutionRun(structuredSource);
             DumConnectorSession session = newSession(structuredSource, resolution);
             contentId.forEach(id -> structuredSource.extract(id)
-                    .map(rec -> enrichmentChain.apply(structuredSource, rec, enrichmentTimeoutMs()))
+                    .map(rec -> enrichmentChain.apply(structuredSource, rec, enrichmentTimeoutMs(),
+                            pendingLimit(structuredSource)))
                     .ifPresentOrElse(rec -> {
                         // D358: still waiting, so the document it published before stays as it is.
                         if (!DumPending.isPending(rec)) {
@@ -674,6 +691,7 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
             // Read so these are not reported by the next full run's record (D358, D370).
             enrichmentChain.takeTimeouts(structuredSource);
             enrichmentChain.takePending(structuredSource);
+            enrichmentChain.takeExpired(structuredSource);
             dumConnectorContext.finishIndexing(session, true);
         }, () -> log.error("Structured source '{}' not found", source));
     }
