@@ -198,19 +198,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.7 The AEM integration test runs in the build (D371)
-
-`aem/aem-plugin/src/test/.../api/DumAemSourceApiIT.java` exists, but the plugin's
-`pom.xml` declares no failsafe execution and the test has no Spring configuration to
-start from, so it neither runs nor would start if it did. Unit tests mock the
-repository, so nothing proves an import's delete-and-create against JPA.
-
-Build: port Dumont 2026.2 DU13 (`bc6c4cbc`). A `DumAemTestConfiguration` the IT starts
-from, failsafe in the AEM plugin's build so `mvn verify` runs it, and a case that
-imports in `replace` mode (D363) against H2: the existing sources are gone, the file's
-are present with their models and locale paths, and a file with an invalid name changes
-nothing.
-
 ### LVI.8 Missing lists in an imported source (D372)
 
 `DumAemExchangeProcess` iterates `getModels()` (~340), `getAttributes()` (~376) and

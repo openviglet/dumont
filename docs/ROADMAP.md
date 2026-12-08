@@ -131,7 +131,6 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
-- 📋 **D371** (deps: D363 ✅) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7
 - 📋 **D372** (deps: —) **An imported source that omits localePaths, attributes or models fails the whole import with a NullPointerException** — A hand-written or trimmed source file is a normal input, and one missing list aborts every source after it. → §LVI.8
 - 📋 **D374** (deps: —) **An exported assets source loses its content field, so the imported copy indexes no extracted text there** — The exchange bean has no contentField, so export omits it and import saves null without a warning. → §LVI.9
 - 📋 **D375** (deps: —) **The source APIs and add imports save a source name with whitespace, which then fails on its first run** — Only the console forms refuse it, yet the name is the path segment of every index, reindex, audit and monitoring URL. → §LVI.10

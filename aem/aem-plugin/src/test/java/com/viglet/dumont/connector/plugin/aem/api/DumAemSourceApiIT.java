@@ -56,7 +56,9 @@ import tools.jackson.databind.json.JsonMapper;
 @DataJpaTest
 @EntityScan(basePackages = "com.viglet.dumont.connector.plugin.aem.persistence.model")
 @EnableJpaRepositories(basePackages = "com.viglet.dumont.connector.plugin.aem.persistence.repository")
-@Import({ DumAemSourceApi.class, DumAemSourceMapperImpl.class })
+@Import({ DumAemSourceApi.class, DumAemSourceMapperImpl.class,
+        com.viglet.dumont.connector.plugin.aem.mapper.DumAemSourceExchangeMapperImpl.class,
+        com.viglet.dumont.connector.plugin.aem.export.DumAemExchangeProcess.class })
 @DisplayName("DumAemSourceApi Integration Tests")
 class DumAemSourceApiIT {
 
@@ -71,6 +73,9 @@ class DumAemSourceApiIT {
 
     @Autowired
     private DumAemSourceRepository sourceRepository;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
 
     @Nested
     @DisplayName("Create (POST) Tests")
@@ -158,7 +163,7 @@ class DumAemSourceApiIT {
             DumAemSource saved = api.dumAemSourceAdd(toRequest(newWkndSource()));
 
             DumAemSource patch = DumAemSource.builder()
-                    .name("WKND Updated")
+                    .name("WKND-Updated")
                     .endpoint("http://localhost:9999")
                     .username("admin2")
                     .build();
@@ -169,7 +174,7 @@ class DumAemSourceApiIT {
             DumAemSource body = response.getBody();
             assertNotNull(body);
             assertEquals(saved.getId(), body.getId(), "id must not be changed by update");
-            assertEquals("WKND Updated", body.getName());
+            assertEquals("WKND-Updated", body.getName());
             assertEquals("http://localhost:9999", body.getEndpoint());
         }
 
@@ -247,6 +252,57 @@ class DumAemSourceApiIT {
             assertEquals(CQ_TAGS, tagsSource.getName(),
                     "round-trip update must not erase the cq:tags name (regression guard)");
             assertEquals(CONTENT_TAGS_CLASS, tagsSource.getClassName());
+        }
+    }
+
+    @Nested
+    @DisplayName("D363/D371: replacing import against the database")
+    class ReplaceTests {
+
+        @Autowired
+        private com.viglet.dumont.connector.plugin.aem.export.DumAemExchangeProcess exchangeProcess;
+
+        @Test
+        @DisplayName("replace deletes what the file does not name and recreates the rest under the same names")
+        void shouldReplaceEverySourceInOneTransaction() {
+            api.dumAemSourceAdd(toRequest(newWkndSource()));
+            api.dumAemSourceAdd(toRequest(minimalSource("LEGACY")));
+            entityManager.flush();
+
+            var exported = com.viglet.dumont.connector.plugin.aem.export.bean.DumAemSourceExchange.builder()
+                    .id("an-id-from-another-instance")
+                    .name("WKND")
+                    .endpoint("http://author.invalid:4502")
+                    .build();
+            var plan = exchangeProcess.replaceAemSources(
+                    new com.viglet.dumont.connector.plugin.aem.export.bean.DumAemExchange(List.of(exported)));
+            entityManager.flush();
+            entityManager.clear();
+
+            assertEquals(List.of("WKND"), plan.overwrite());
+            assertEquals(List.of("LEGACY"), plan.remove());
+            List<DumAemSource> all = sourceRepository.findAll();
+            assertEquals(1, all.size());
+            assertEquals("WKND", all.get(0).getName());
+            assertEquals("http://author.invalid:4502", all.get(0).getEndpoint());
+            assertTrue(all.get(0).getModels().isEmpty(), "the file's source carries no models, so none survive");
+        }
+
+        @Test
+        @DisplayName("a file holding a name that cannot be saved changes nothing")
+        void anInvalidNameRefusesTheWholeReplace() {
+            api.dumAemSourceAdd(toRequest(minimalSource("LEGACY")));
+            entityManager.flush();
+
+            var bad = com.viglet.dumont.connector.plugin.aem.export.bean.DumAemSourceExchange.builder()
+                    .name("has space").endpoint("http://author.invalid:4502").build();
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    com.viglet.dumont.connector.commons.exchange.DumSourceImportException.class,
+                    () -> exchangeProcess.replaceAemSources(
+                            new com.viglet.dumont.connector.plugin.aem.export.bean.DumAemExchange(List.of(bad))));
+            entityManager.clear();
+
+            assertEquals(List.of("LEGACY"), sourceRepository.findAll().stream().map(DumAemSource::getName).toList());
         }
     }
 
