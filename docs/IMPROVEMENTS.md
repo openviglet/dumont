@@ -221,27 +221,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.4 One import that warns before replacing (D366)
-
-The source lists (D362) offer Import ZIP, which adds and silently skips what exists, and
-the AEM list also keeps Import JSON (parsed in the browser, creates only the file's
-first source and duplicates an existing name). With D363 to D365 a third, replacing
-import would join them. An operator should not have to know which one fits before
-picking a file.
-
-Build: one Import action per list (AEM, DB, web-crawler, and assets, which has no
-archive actions yet) through `useSourceArchive` and `SourceArchiveMenuItems`. Picking a
-zip or JSON runs the `replace` dry run (D364), which names removals as well; DU16
-shipped it this way instead of the `merge` dry run first designed. With nothing to
-overwrite it merges at once (D367) and reports how many were created (D368). Otherwise a
-dialog lists the sources to create and, highlighted by name, the ones that will be
-replaced, and asks to confirm. An unchecked option "Also delete the sources not in the
-file (N)" switches the confirm to `replace` (D363) and lists those names in red. Invalid
-names block the confirm. Import JSON and the separate Import ZIP leave the list menus;
-the source page's own Import/Export JSON stays. Strings in en and pt, and a case in
-`test/source-archive.test.tsx`. Port Dumont 2026.2 DU12 and DU16 (`2012a6c9`,
-`426176a3`).
-
 ### LVI.7 The AEM integration test runs in the build (D371)
 
 `aem/aem-plugin/src/test/.../api/DumAemSourceApiIT.java` exists, but the plugin's

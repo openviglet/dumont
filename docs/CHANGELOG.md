@@ -849,3 +849,4 @@
 - **D365** — The DB, web-crawler and assets imports read a plain export.json as well as its zip, and the console's Import ZIP or JSON picker accepts both.
 - **D367** — The AEM, DB, web-crawler and assets imports take mode=merge: sources the file names are recreated from it, new ones created, the rest kept; dryRun previews it.
 - **D368** — The AEM, DB, web-crawler and assets imports read the upload's shape by content, take a single source object, and refuse anything else with 400 in every mode.
+- **D366** — Every source list has one Import that previews the file and asks before replacing or deleting (design §LVI.4 recorded in `dumont-react/src/components/integration/use-source-archive.ts`).

@@ -4,14 +4,12 @@ import { GridList } from "@/components/grid.list";
 import { LoadProvider } from "@/components/loading-provider";
 import { BentoEmptyState } from "@viglet/viglet-design-system/bento";
 import { GradientButtonLink } from "@viglet/viglet-design-system/router";
-import { useAemSourceImport } from "@/components/integration/use-aem-source-import";
 import { SourceArchiveImportButton, SourceArchiveInput, SourceArchiveMenuItems } from "@/components/integration/source-archive-actions";
 import { useSourceArchive } from "@/components/integration/use-source-archive";
 import { useGridAdapter } from "@/hooks/use-grid-adapter";
 import type { TurIntegrationAemSource } from "@/models/integration/integration-aem-source.model";
 import { TurIntegrationAemSourceService } from "@/services/integration/integration-aem-source.service";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { IconGitCommit, IconUpload } from "@tabler/icons-react";
+import { IconGitCommit } from "@tabler/icons-react";
 import { useCallback, useMemo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
@@ -22,10 +20,6 @@ export default function IntegrationInstanceSourceListPage() {
   const turIntegrationAemSourceService = useMemo(() => new TurIntegrationAemSourceService(id), [id]);
   const [error, setError] = useState<string | null>(null);
   const { t } = useTranslation();
-  // Shared with the bento list (D46): the two pages differ in what the reader clicks, not in what
-  // importing does.
-  const { fileInputRef, open: handleImportClick, onFileChange: handleFileChange } =
-    useAemSourceImport(turIntegrationAemSourceService, setIntegrationAemSources);
 
   /*
    * D56 - the array lists what the effect reads. It used to say `[id]` while reading the service
@@ -38,7 +32,8 @@ export default function IntegrationInstanceSourceListPage() {
     }).catch(() => setError(t("common.connectionError", { resource: "Integration service" })));
   }, [id, turIntegrationAemSourceService, t]);
 
-  // D362: every source at once, as the zip the first-start import also reads.
+  // D362: every source at once, as the zip the first-start import also reads. D366: the one import
+  // this list has, previewed before it replaces anything.
   const reload = useCallback(async () => {
     setIntegrationAemSources(await turIntegrationAemSourceService.query());
   }, [turIntegrationAemSourceService]);
@@ -52,16 +47,7 @@ export default function IntegrationInstanceSourceListPage() {
   });
   return (
     <LoadProvider checkIsNotUndefined={integrationAemSources} error={error} tryAgainUrl={`${ROUTES.INTEGRATION_INSTANCE}/${id}/source`}>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".json"
-        className="hidden"
-        aria-label={t("forms.importExport.import")}
-        title={t("forms.importExport.import")}
-        onChange={handleFileChange}
-      />
-      <SourceArchiveInput inputRef={archiveInputRef} onChange={onArchiveFileChange} />
+      <SourceArchiveInput inputRef={archiveInputRef} onChange={onArchiveFileChange} archive={archive} />
       {gridItemList.length > 0 ? (<>
         <AdaptivePageHeader icon={IconGitCommit} name={t("integration.sources.title")}
           feature={t("integration.sources.feature")}
@@ -69,10 +55,6 @@ export default function IntegrationInstanceSourceListPage() {
         <GridList gridItemList={gridItemList}>
           <GridList.NewButton to={`${ROUTES.INTEGRATION_INSTANCE}/${id}/source/new`} label={t("integration.sources.feature")} />
           <GridList.Action>
-            <DropdownMenuItem onClick={handleImportClick}>
-              <IconUpload className="size-4 mr-2" />
-              {t("forms.importExport.import")}
-            </DropdownMenuItem>
             <SourceArchiveMenuItems archive={archive} />
           </GridList.Action>
         </GridList>

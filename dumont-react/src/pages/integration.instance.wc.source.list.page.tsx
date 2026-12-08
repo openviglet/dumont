@@ -46,7 +46,7 @@ export default function IntegrationInstanceWcSourceListPage() {
 
   return (
     <LoadProvider checkIsNotUndefined={sources} error={error} tryAgainUrl={`${ROUTES.INTEGRATION_INSTANCE}/${id}/wc-source`}>
-      <SourceArchiveInput inputRef={archiveInputRef} onChange={onArchiveFileChange} />
+      <SourceArchiveInput inputRef={archiveInputRef} onChange={onArchiveFileChange} archive={archive} />
       {gridItemList.length > 0 ? (<>
         <AdaptivePageHeader icon={IconGlobe} name={t("integration.wcSources.title")}
           feature={t("integration.wcSources.feature")}

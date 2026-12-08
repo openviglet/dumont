@@ -284,7 +284,17 @@
       "exportAll": "Exportar tudo (ZIP)",
       "importArchive": "Importar ZIP ou JSON",
       "exportAllFailed": "Não foi possível exportar as fontes.",
-      "importArchiveFailed": "Não foi possível importar o arquivo. Use um ZIP ou o export.json dele, exportados desta lista."
+      "importArchiveFailed": "Não foi possível importar o arquivo. Use um ZIP ou o export.json dele, exportados desta lista.",
+      "importTitle": "Substituir fontes existentes?",
+      "importWarning": "O arquivo tem fontes que já existem aqui. Elas serão substituídas pela versão do arquivo. As fontes que o arquivo não cita são mantidas, a menos que você escolha apagá-las.",
+      "importReplaced": "{{count}} serão substituídas:",
+      "importCreated": "{{count}} serão criadas:",
+      "importDeleteOthers": "Apagar também as fontes que não estão no arquivo ({{count}})",
+      "importInvalid": "O arquivo não pode ser importado: estes nomes estão vazios, repetidos ou têm espaços.",
+      "importConfirm": "Importar e substituir",
+      "importConfirmDelete": "Importar, substituir e apagar",
+      "importCancel": "Cancelar",
+      "importDone": "Fontes importadas: {{created}} criadas, {{replaced}} substituídas, {{deleted}} apagadas."
     },
     "duration": {
       "milliseconds": "Milissegundos",

@@ -134,7 +134,6 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
-- 📋 **D366** (deps: D363 ✅, D364 ✅, D365 ✅, D367 ✅, D368 ✅) **The source lists offer overlapping imports, and none says which existing sources a file will replace** — An operator must guess between Import JSON, Import ZIP and a replacing import before picking a file. → §LVI.4
 - 📋 **D371** (deps: D363 ✅) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7
 - 📋 **D372** (deps: —) **An imported source that omits localePaths, attributes or models fails the whole import with a NullPointerException** — A hand-written or trimmed source file is a normal input, and one missing list aborts every source after it. → §LVI.8
 - 📋 **D374** (deps: —) **An exported assets source loses its content field, so the imported copy indexes no extracted text there** — The exchange bean has no contentField, so export omits it and import saves null without a warning. → §LVI.9

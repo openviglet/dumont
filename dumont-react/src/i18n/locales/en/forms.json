@@ -284,7 +284,17 @@
       "exportAll": "Export all (ZIP)",
       "importArchive": "Import ZIP or JSON",
       "exportAllFailed": "Could not export the sources.",
-      "importArchiveFailed": "Could not import the file. Use a ZIP or its export.json exported from this list."
+      "importArchiveFailed": "Could not import the file. Use a ZIP or its export.json exported from this list.",
+      "importTitle": "Replace existing sources?",
+      "importWarning": "The file holds sources that already exist here. They will be replaced by the file's version. Sources the file does not name are kept unless you choose to delete them.",
+      "importReplaced": "{{count}} will be replaced:",
+      "importCreated": "{{count}} will be created:",
+      "importDeleteOthers": "Also delete the sources not in the file ({{count}})",
+      "importInvalid": "The file cannot be imported: these names are blank, repeated or hold spaces.",
+      "importConfirm": "Import and replace",
+      "importConfirmDelete": "Import, replace and delete",
+      "importCancel": "Cancel",
+      "importDone": "Sources imported: {{created}} created, {{replaced}} replaced, {{deleted}} deleted."
     },
     "duration": {
       "milliseconds": "Milliseconds",

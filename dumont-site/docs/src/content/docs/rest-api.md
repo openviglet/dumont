@@ -632,7 +632,7 @@ Export downloads a ZIP holding `export.json` with every source of that type. Imp
 - the `export.json` taken out of it, an object with a `sources` array;
 - a single source object, with its `name` (`title` for a web-crawler source), which imports as that one source.
 
-The shape is read from the content, not the file name. An upload that is none of these, or does not parse, answers `400` naming the accepted shapes, in every mode and in a dry run, and nothing is imported. In the console, the **Import ZIP or JSON** action of the AEM, database and web-crawler source lists sends the file as it is.
+The shape is read from the content, not the file name. An upload that is none of these, or does not parse, answers `400` naming the accepted shapes, in every mode and in a dry run, and nothing is imported.
 
 | `mode` | What happens |
 |--------|--------------|
@@ -647,6 +647,8 @@ To see what a replace or merge would do before running it, send the same file wi
 ```json
 { "create": ["manuals"], "overwrite": ["docs"], "remove": ["legacy"], "invalid": [] }
 ```
+
+In the console, every source list (AEM, database, web crawler and assets) has one **Import ZIP or JSON** action, which sends the file as it is and runs this dry run first. If the file replaces no existing source, it is merged at once and a message counts what was created. If it does replace one, a dialog names the sources to be replaced and created and asks you to confirm before anything is written. A checkbox in the dialog also deletes the sources the file leaves out, which turns the merge into a replace, and lists them by name first. A name the server would refuse blocks the confirm.
 
 `remove` holds the sources the file does not name, which a replace would delete; for a merge it is always empty. A non-empty `invalid` means the import itself would be refused. The dry run reads the file with the same matching code as the import, so the two cannot disagree. `dryRun` with `mode=add`, or with a file that cannot be read, answers `400`.
 

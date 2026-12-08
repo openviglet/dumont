@@ -46,7 +46,7 @@ export default function IntegrationInstanceDbSourceListPage() {
   });
   return (
     <LoadProvider checkIsNotUndefined={integrationDbSources} error={error} tryAgainUrl={`${ROUTES.INTEGRATION_INSTANCE}/${id}/db-source`}>
-      <SourceArchiveInput inputRef={archiveInputRef} onChange={onArchiveFileChange} />
+      <SourceArchiveInput inputRef={archiveInputRef} onChange={onArchiveFileChange} archive={archive} />
       {gridItemList.length > 0 ? (<>
         <AdaptivePageHeader icon={IconDatabase} name={t("integration.dbSources.title")}
           feature={t("integration.dbSources.feature")}
