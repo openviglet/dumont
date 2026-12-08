@@ -16,6 +16,7 @@
 package com.viglet.dumont.connector.plugin.assets.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,6 +32,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.viglet.dumont.connector.plugin.assets.DumAssetsPluginProcess;
 import com.viglet.dumont.connector.plugin.assets.api.dto.DumAssetsSourceRequest;
@@ -129,6 +131,41 @@ class DumAssetsSourceApiTest {
 
         assertThat(api.create(req).getName()).isEqualTo("New");
         verify(repository).save(any(DumAssetsSource.class));
+    }
+
+    @Test
+    void ocrSettingsAreStoredAndABlankLanguageIsUnset() {
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        DumAssetsSourceRequest req = new DumAssetsSourceRequest();
+        req.setOcrInlineImages(true);
+        req.setOcrLanguage(" por+eng ");
+        req.setOcrDpi(300);
+        req.setOcrMinCharsPerPage(40);
+        req.setOcrMaxUnmappedCharsPerPage(5f);
+
+        DumAssetsSource saved = api.create(req);
+
+        assertThat(saved.getOcrInlineImages()).isTrue();
+        assertThat(saved.getOcrLanguage()).isEqualTo("por+eng");
+        assertThat(saved.getOcrDpi()).isEqualTo(300);
+        assertThat(saved.getOcrMinCharsPerPage()).isEqualTo(40);
+        assertThat(saved.getOcrMaxUnmappedCharsPerPage()).isEqualTo(5f);
+
+        req.setOcrLanguage("   ");
+        assertThat(api.create(req).getOcrLanguage()).isNull();
+    }
+
+    @Test
+    void aBadOcrValueIsRefusedWith400NamingIt() {
+        DumAssetsSourceRequest req = new DumAssetsSourceRequest();
+        req.setOcrDpi(5000);
+
+        assertThatThrownBy(() -> api.create(req))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getReason()).contains("5000");
+                });
+        verify(repository, never()).save(any());
     }
 
     @Test

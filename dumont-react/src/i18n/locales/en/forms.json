@@ -813,7 +813,19 @@
       "typeInId": "Include Type in ID",
       "typeInIdDesc": "Prepend content type to the file ID.",
       "showOutput": "Show Output",
-      "showOutputDesc": "Display detailed output during the import process."
+      "showOutputDesc": "Display detailed output during the import process.",
+      "ocr": "OCR",
+      "ocrDesc": "How scanned PDF pages and images are read. A page is OCR'd only when its text layer is too short or unreadable. Leave a field empty to keep the default.",
+      "ocrLanguage": "Language",
+      "ocrLanguageDesc": "Tesseract language codes joined by +, e.g. por+eng. Default: eng.",
+      "ocrDpi": "Render DPI",
+      "ocrDpiDesc": "Resolution a page is rendered at before OCR, 72 to 1200.",
+      "ocrMinCharsPerPage": "Minimum characters per page",
+      "ocrMinCharsPerPageDesc": "A page with fewer text-layer characters is OCR'd. Default: 10.",
+      "ocrMaxUnmappedCharsPerPage": "Maximum unmapped characters per page",
+      "ocrMaxUnmappedCharsPerPageDesc": "A page with more characters that do not map to Unicode is OCR'd. Default: 10.",
+      "ocrInlineImages": "OCR images inside pages",
+      "ocrInlineImagesDesc": "Also OCR each image placed in a PDF page, for documents whose text is only in pictures. Slower: a logo or stamp is OCR'd too."
     },
     "integrationSource": {
       "general": "General Configuration",

@@ -127,8 +127,6 @@ This track has no remaining pending tasks.
 
 ## Track V — Document text extraction for downstream processing
 
-- ⏳ **D357** (deps: —) **The assets connector OCRs every embedded image in every PDF, including born-digital pages that already have text** — Tesseract language, render DPI, the AUTO thresholds and inline-image OCR are still global, not settable per source. → §LIII.2
-
 ## Track W — Enrichment by external services
 
 - 📋 **D358** (deps: D370) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Document classification with OCR and model calls takes seconds to minutes per file, which a crawl cannot wait for record by record. → §LIV.1
@@ -144,6 +142,7 @@ This track has no remaining pending tasks.
 - 📋 **D368** (deps: —) **A source import answers 200 for a file it cannot read or that names no source, and imports nothing** — Every exchange process logs its error and every import endpoint returns 200, so a wrong file looks imported and nobody learns why nothing appeared. → §LVI.6
 - 📋 **D371** (deps: D363) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7
 - 📋 **D372** (deps: —) **An imported source that omits localePaths, attributes or models fails the whole import with a NullPointerException** — A hand-written or trimmed source file is a normal input, and one missing list aborts every source after it. → §LVI.8
+- 📋 **D374** (deps: —) **An exported assets source loses its content field, so the imported copy indexes no extracted text there** — The exchange bean has no contentField, so export omits it and import saves null without a warning. → §LVI.9
 
 ## Done when — D351
 
@@ -153,13 +152,6 @@ This track has no remaining pending tasks.
 - **The hub contract survives the change** Review full names, relevant light/dark and
   mobile layouts, and links to installation, documentation and the portfolio; retain the
   product-specific behavior.
-
-## Done when — D357
-
-- **An assets source sets its own OCR language, DPI, thresholds and inline images** The
-  four fields round-trip through the source API, the console form, export and import,
-  and a test reads each one back from the ParseContext that source's extraction builds;
-  a source that sets none parses exactly as today.
 
 ## Non-goals (do NOT add as tasks)
 

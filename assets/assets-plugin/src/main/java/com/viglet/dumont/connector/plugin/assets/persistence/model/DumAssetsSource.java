@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.HashSet;
 
 import com.viglet.core.jpa.VigletAssignableUuidGenerator;
+import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -37,10 +38,22 @@ public class DumAssetsSource implements Serializable {
     @Column private String contentField;
     @Column private String encoding;
     @Column private boolean showOutput;
+    /* OCR settings of this source (roadmap D357); null keeps the default. */
+    @Column private Boolean ocrInlineImages;
+    @Column private String ocrLanguage;
+    @Column private Integer ocrDpi;
+    @Column private Integer ocrMinCharsPerPage;
+    @Column private Float ocrMaxUnmappedCharsPerPage;
 
     @Builder.Default
     @ElementCollection(targetClass = String.class, fetch = FetchType.EAGER)
     @CollectionTable(name = "assets_sn_site", joinColumns = @JoinColumn(name = "source_id"))
     @Column(name = "sn_site", nullable = false)
     private Collection<String> turSNSites = new HashSet<>();
+
+    /** The OCR settings this source parses its files with. */
+    public DumOcrSettings ocrSettings() {
+        return new DumOcrSettings(ocrInlineImages, ocrLanguage, ocrDpi, ocrMinCharsPerPage,
+                ocrMaxUnmappedCharsPerPage).normalized();
+    }
 }

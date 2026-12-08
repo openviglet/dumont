@@ -17,6 +17,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.viglet.dumont.commons.utils.DumCommonsUtils;
+import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
 import com.viglet.dumont.connector.plugin.assets.export.bean.DumAssetsExchange;
 import com.viglet.dumont.connector.plugin.assets.export.bean.DumAssetsSourceExchange;
 import com.viglet.dumont.connector.plugin.assets.persistence.model.DumAssetsSource;
@@ -66,6 +67,9 @@ public class DumAssetsExchangeProcess {
                             .contentType(s.getContentType()).chunk(s.getChunk()).typeInId(s.isTypeInId())
                             .fileSizeField(s.getFileSizeField()).fileExtensionField(s.getFileExtensionField())
                             .encoding(s.getEncoding()).showOutput(s.isShowOutput())
+                            .ocrInlineImages(s.getOcrInlineImages()).ocrLanguage(s.getOcrLanguage())
+                            .ocrDpi(s.getOcrDpi()).ocrMinCharsPerPage(s.getOcrMinCharsPerPage())
+                            .ocrMaxUnmappedCharsPerPage(s.getOcrMaxUnmappedCharsPerPage())
                             .turSNSites(new HashSet<>(s.getTurSNSites())).build()).toList()));
 
             File zipFile = new File(tmpDir, folderName + ".zip");
@@ -120,7 +124,18 @@ public class DumAssetsExchangeProcess {
     }
 
     private void importSource(DumAssetsSourceExchange s) {
+        DumOcrSettings ocr = new DumOcrSettings(s.getOcrInlineImages(), s.getOcrLanguage(), s.getOcrDpi(),
+                s.getOcrMinCharsPerPage(), s.getOcrMaxUnmappedCharsPerPage()).normalized();
+        try {
+            ocr.validate();
+        } catch (IllegalArgumentException e) {
+            log.warn("Assets source {} imported with default OCR settings: {}", s.getName(), e.getMessage());
+            ocr = DumOcrSettings.DEFAULTS;
+        }
         repository.save(DumAssetsSource.builder()
+                .ocrInlineImages(ocr.inlineImages()).ocrLanguage(ocr.language()).ocrDpi(ocr.dpi())
+                .ocrMinCharsPerPage(ocr.minCharsPerPage())
+                .ocrMaxUnmappedCharsPerPage(ocr.maxUnmappedCharsPerPage())
                 .name(s.getName()).description(s.getDescription()).sourceDir(s.getSourceDir())
                 .prefixFromReplace(s.getPrefixFromReplace()).prefixToReplace(s.getPrefixToReplace())
                 .site(s.getSite()).locale(s.getLocale()).contentType(s.getContentType())

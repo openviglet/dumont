@@ -43,5 +43,10 @@ public class DumAssetsSourceRequest {
     private String contentField;
     private String encoding;
     private boolean showOutput;
+    private Boolean ocrInlineImages;
+    private String ocrLanguage;
+    private Integer ocrDpi;
+    private Integer ocrMinCharsPerPage;
+    private Float ocrMaxUnmappedCharsPerPage;
     private Collection<String> turSNSites = new HashSet<>();
 }

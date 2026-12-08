@@ -130,6 +130,43 @@ class DumAssetsExchangeProcessTest {
     }
 
     @Test
+    void ocrSettingsSurviveExportThenImport(@TempDir Path tempDir) throws Exception {
+        String previousUserDir = System.getProperty("user.dir");
+        System.setProperty("user.dir", tempDir.toAbsolutePath().toString());
+        try (AutoCloseable restore = () -> System.setProperty("user.dir", previousUserDir)) {
+            DumAssetsSource source = sourceEntity().toBuilder().ocrInlineImages(true).ocrLanguage("por+eng")
+                    .ocrDpi(300).ocrMinCharsPerPage(40).ocrMaxUnmappedCharsPerPage(5f).build();
+            when(repository.findAll()).thenReturn(List.of(source));
+            ByteArrayOutputStream zip = new ByteArrayOutputStream();
+            process.exportObject(mock(HttpServletResponse.class)).writeTo(zip);
+
+            ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+            process.importFromMultipartFile(new InMemoryMultipartFile(zip.toByteArray()));
+
+            verify(repository).save(saved.capture());
+            DumAssetsSource imported = saved.getValue();
+            assertThat(imported.getOcrInlineImages()).isTrue();
+            assertThat(imported.getOcrLanguage()).isEqualTo("por+eng");
+            assertThat(imported.getOcrDpi()).isEqualTo(300);
+            assertThat(imported.getOcrMinCharsPerPage()).isEqualTo(40);
+            assertThat(imported.getOcrMaxUnmappedCharsPerPage()).isEqualTo(5f);
+        }
+    }
+
+    @Test
+    void anImportedSourceWithABadOcrValueKeepsTheDefaults() {
+        DumAssetsSourceExchange entry = fullExchange().toBuilder().id(null).ocrLanguage("por;eng").ocrDpi(300).build();
+
+        process.importFromFile(writeJson(new DumAssetsExchange(List.of(entry))));
+
+        ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getOcrLanguage()).isNull();
+        assertThat(saved.getValue().getOcrDpi()).isNull();
+        assertThat(saved.getValue().getName()).isEqualTo("Docs");
+    }
+
+    @Test
     void importFromMultipartFileImportsFlatZip(@TempDir Path tempDir) throws Exception {
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 

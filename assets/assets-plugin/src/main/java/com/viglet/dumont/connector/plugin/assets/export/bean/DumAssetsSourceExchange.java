@@ -21,6 +21,11 @@ public class DumAssetsSourceExchange {
     private String fileExtensionField;
     private String encoding;
     private boolean showOutput;
+    private Boolean ocrInlineImages;
+    private String ocrLanguage;
+    private Integer ocrDpi;
+    private Integer ocrMinCharsPerPage;
+    private Float ocrMaxUnmappedCharsPerPage;
     @Builder.Default
     private Collection<String> turSNSites = new HashSet<>();
 }

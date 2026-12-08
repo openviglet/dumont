@@ -81,9 +81,21 @@ OCR needs [Tesseract](https://tesseract-ocr.github.io/) installed on the machine
 
 - A page with a text layer, the usual case for a PDF exported from a word processor, is read from that layer and not OCR'd.
 - A page with no text layer, or one whose text is too short or unreadable (a scanned page), is rendered and OCR'd as a whole page.
-- Images placed inside a page (a logo, a signature, a stamp) are not OCR'd on their own. Text that appears only inside such an image on a page that also has a text layer is therefore not indexed.
+- Images placed inside a page (a logo, a signature, a stamp) are not OCR'd on their own, unless the source turns on **OCR images inside pages** (see below).
 
-When a run OCR'd any page, its run record carries a note such as `OCR ran on 12 page(s) in 3 file(s)`, so you can see what OCR cost on that run. Database sources that index files from a path column read them the same way.
+When a run OCR'd any page, its run record carries a note such as `OCR ran on 12 page(s) in 3 file(s)`, so you can see what OCR cost on that run.
+
+Each assets source can change these defaults in the **OCR** card of its **Advanced** tab. A field left empty keeps the default:
+
+| Setting | Default | What it does |
+|---------|---------|--------------|
+| **Language** | `eng` | Tesseract language codes joined by `+`, e.g. `por+eng`. Each language's data must be installed with Tesseract. |
+| **Render DPI** | chosen by Tika | The resolution a page is rendered at before OCR, from 72 to 1200. Higher reads small print better and takes longer. |
+| **Minimum characters per page** | 10 | A page with fewer text-layer characters than this is OCR'd. |
+| **Maximum unmapped characters per page** | 10 | A page with more characters that do not map to Unicode than this is OCR'd. |
+| **OCR images inside pages** | off | Also OCR every image placed in a PDF page, for documents whose text lives only in pictures beside a text layer. A logo or stamp is OCR'd too, so a run takes longer. |
+
+A value out of range, such as a DPI of 5000 or a language with characters other than letters, `_` and `+`, is refused when the source is saved, with a message naming it. The settings travel with the source's export and import. Database sources that index files from a path column always read them with the defaults.
 
 ---
 

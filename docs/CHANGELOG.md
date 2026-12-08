@@ -834,7 +834,7 @@
 ## Track V — Document text extraction for downstream processing
 
 - **D356** — DumTextExtractor.extractPages returns a PDF one page at a time, numbered and marked text layer, OCR or none, under the same caps; a format with no pages is one page.
-- **D357 (engine half)** — Assets and DB file fields OCR a PDF page only when it lacks a usable text layer, no longer each embedded image; the run record says how many pages were OCR'd.
+- **D357** — Each assets source sets its own OCR language, render DPI, AUTO thresholds and inline-image OCR, validated on save, carried by export and import, and applied to embedded documents too.
 
 ## Track W — Enrichment by external services
 

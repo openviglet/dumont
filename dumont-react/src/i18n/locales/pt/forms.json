@@ -813,7 +813,19 @@
       "typeInId": "Incluir Tipo no ID",
       "typeInIdDesc": "Adicionar o tipo de conteúdo como prefixo ao ID do arquivo.",
       "showOutput": "Mostrar Saída",
-      "showOutputDesc": "Exibir saída detalhada durante o processo de importação."
+      "showOutputDesc": "Exibir saída detalhada durante o processo de importação.",
+      "ocr": "OCR",
+      "ocrDesc": "Como páginas de PDF digitalizadas e imagens são lidas. Uma página só passa por OCR quando sua camada de texto é curta demais ou ilegível. Deixe um campo vazio para manter o padrão.",
+      "ocrLanguage": "Idioma",
+      "ocrLanguageDesc": "Códigos de idioma do Tesseract unidos por +, ex.: por+eng. Padrão: eng.",
+      "ocrDpi": "DPI de renderização",
+      "ocrDpiDesc": "Resolução em que a página é renderizada antes do OCR, de 72 a 1200.",
+      "ocrMinCharsPerPage": "Mínimo de caracteres por página",
+      "ocrMinCharsPerPageDesc": "Uma página com menos caracteres na camada de texto passa por OCR. Padrão: 10.",
+      "ocrMaxUnmappedCharsPerPage": "Máximo de caracteres sem Unicode por página",
+      "ocrMaxUnmappedCharsPerPageDesc": "Uma página com mais caracteres que não mapeiam para Unicode passa por OCR. Padrão: 10.",
+      "ocrInlineImages": "OCR de imagens dentro das páginas",
+      "ocrInlineImagesDesc": "Também aplica OCR a cada imagem de uma página de PDF, para documentos cujo texto está só em figuras. Mais lento: logotipos e carimbos também passam por OCR."
     },
     "integrationSource": {
       "general": "Configuração Geral",

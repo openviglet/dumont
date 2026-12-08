@@ -14,5 +14,11 @@ export type TurIntegrationAssetsSource = {
   fileExtensionField: string;
   encoding: string;
   showOutput: boolean;
+  /** OCR settings of this source; null keeps the default (D357). */
+  ocrInlineImages?: boolean | null;
+  ocrLanguage?: string | null;
+  ocrDpi?: number | null;
+  ocrMinCharsPerPage?: number | null;
+  ocrMaxUnmappedCharsPerPage?: number | null;
   turSNSites: string[];
 };

@@ -2,12 +2,15 @@ package com.viglet.dumont.connector.plugin.assets.api;
 
 import java.util.HashSet;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
 import com.viglet.dumont.connector.plugin.assets.DumAssetsPluginProcess;
 import com.viglet.dumont.connector.plugin.assets.api.dto.DumAssetsSourceRequest;
 import com.viglet.dumont.connector.plugin.assets.export.DumAssetsExchangeProcess;
@@ -58,7 +61,22 @@ public class DumAssetsSourceApi {
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    private static void applyToEntity(DumAssetsSource e, DumAssetsSourceRequest source) {
+    /**
+     * Applies the request to the entity. OCR settings are checked first, so a value Tika would
+     * reject is refused on save, naming it, instead of failing every file on the next run (D357).
+     */
+    static void applyToEntity(DumAssetsSource e, DumAssetsSourceRequest source) {
+        DumOcrSettings ocr = new DumOcrSettings(source.getOcrInlineImages(), source.getOcrLanguage(),
+                source.getOcrDpi(), source.getOcrMinCharsPerPage(), source.getOcrMaxUnmappedCharsPerPage())
+                .normalized();
+        try {
+            ocr.validate();
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+        e.setOcrInlineImages(ocr.inlineImages()); e.setOcrLanguage(ocr.language());
+        e.setOcrDpi(ocr.dpi()); e.setOcrMinCharsPerPage(ocr.minCharsPerPage());
+        e.setOcrMaxUnmappedCharsPerPage(ocr.maxUnmappedCharsPerPage());
         e.setName(source.getName()); e.setDescription(source.getDescription());
         e.setSourceDir(source.getSourceDir()); e.setPrefixFromReplace(source.getPrefixFromReplace());
         e.setPrefixToReplace(source.getPrefixToReplace()); e.setSite(source.getSite());

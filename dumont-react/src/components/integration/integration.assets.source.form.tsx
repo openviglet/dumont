@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { TurIntegrationAssetsSource } from "@/models/integration/integration-assets-source.model";
 import { TurIntegrationAssetsSourceService } from "@/services/integration/integration-assets-source.service";
-import { IconFolder, IconReplace, IconSettings } from "@tabler/icons-react";
+import { IconFolder, IconReplace, IconScan, IconSettings } from "@tabler/icons-react";
 import { toast } from "@viglet/viglet-design-system";
 import { AdaptiveFormHeader } from "@/components/bento/adaptive-form-header";
 import { useEffect, useMemo } from "react";
@@ -17,6 +17,9 @@ import { FormItemTwoColumns } from "../ui/form-item-two-columns";
 import { GradientSwitch } from "../ui/gradient-switch";
 import { AdaptiveSectionCard as SectionCard } from "@viglet/viglet-design-system/bento";
 import { sourceNameRules } from "@/lib/source-name";
+
+/** An emptied number field is unset (null), which keeps the server's default. */
+const optionalNumber = (value: string): number | null => (value === "" ? null : Number(value));
 
 interface Props {
   value: TurIntegrationAssetsSource;
@@ -141,6 +144,25 @@ export const IntegrationAssetsSourceForm: React.FC<Props> = ({ value, isNew, int
                   render={({ field }) => (<FormItemTwoColumns className="rounded-lg border p-4"><FormItemTwoColumns.Left className="space-y-0.5"><FormItemTwoColumns.Label className="text-base">{t("forms.assetsSource.typeInId")}</FormItemTwoColumns.Label><FormItemTwoColumns.Description>{t("forms.assetsSource.typeInIdDesc")}</FormItemTwoColumns.Description></FormItemTwoColumns.Left><FormItemTwoColumns.Right><FormControl><GradientSwitch checked={field.value} onCheckedChange={field.onChange} /></FormControl></FormItemTwoColumns.Right></FormItemTwoColumns>)} />
                 <FormField control={form.control} name="showOutput"
                   render={({ field }) => (<FormItemTwoColumns className="rounded-lg border p-4"><FormItemTwoColumns.Left className="space-y-0.5"><FormItemTwoColumns.Label className="text-base">{t("forms.assetsSource.showOutput")}</FormItemTwoColumns.Label><FormItemTwoColumns.Description>{t("forms.assetsSource.showOutputDesc")}</FormItemTwoColumns.Description></FormItemTwoColumns.Left><FormItemTwoColumns.Right><FormControl><GradientSwitch checked={field.value} onCheckedChange={field.onChange} /></FormControl></FormItemTwoColumns.Right></FormItemTwoColumns>)} />
+              </SectionCard.Content>
+            </SectionCard>
+            <SectionCard variant="amber">
+              <SectionCard.Header icon={IconScan} title={t("forms.assetsSource.ocr")} description={t("forms.assetsSource.ocrDesc")} />
+              <SectionCard.Content>
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField control={form.control} name="ocrLanguage"
+                    render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrLanguage")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="eng" type="text" /></FormControl><FormDescription>{t("forms.assetsSource.ocrLanguageDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                  <FormField control={form.control} name="ocrDpi"
+                    render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrDpi")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="300" type="number" min={72} max={1200} onChange={e => field.onChange(optionalNumber(e.target.value))} /></FormControl><FormDescription>{t("forms.assetsSource.ocrDpiDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField control={form.control} name="ocrMinCharsPerPage"
+                    render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrMinCharsPerPage")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="10" type="number" min={0} onChange={e => field.onChange(optionalNumber(e.target.value))} /></FormControl><FormDescription>{t("forms.assetsSource.ocrMinCharsPerPageDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                  <FormField control={form.control} name="ocrMaxUnmappedCharsPerPage"
+                    render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrMaxUnmappedCharsPerPage")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="10" type="number" min={0} step="any" onChange={e => field.onChange(optionalNumber(e.target.value))} /></FormControl><FormDescription>{t("forms.assetsSource.ocrMaxUnmappedCharsPerPageDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                </div>
+                <FormField control={form.control} name="ocrInlineImages"
+                  render={({ field }) => (<FormItemTwoColumns className="rounded-lg border p-4"><FormItemTwoColumns.Left className="space-y-0.5"><FormItemTwoColumns.Label className="text-base">{t("forms.assetsSource.ocrInlineImages")}</FormItemTwoColumns.Label><FormItemTwoColumns.Description>{t("forms.assetsSource.ocrInlineImagesDesc")}</FormItemTwoColumns.Description></FormItemTwoColumns.Left><FormItemTwoColumns.Right><FormControl><GradientSwitch checked={field.value ?? false} onCheckedChange={field.onChange} /></FormControl></FormItemTwoColumns.Right></FormItemTwoColumns>)} />
               </SectionCard.Content>
             </SectionCard>
           </TabsContent>

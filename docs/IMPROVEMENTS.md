@@ -148,33 +148,6 @@ trail the site and the 2026.3 line.
 Consumers that classify documents or extract fields from them need text page by page and
 OCR spent only where a page has no text layer.
 
-### LIII.2 OCR is not decided per page (D357)
-
-The engine half shipped: `DumFileUtils.configure` (assets-commons) no longer turns on
-inline-image extraction, and sets Tika's PDF OCR strategy to `AUTO`, so a page is
-rendered and OCR'd only when its text layer is short or mostly unmapped Unicode. The
-assets run record notes how many pages were OCR'd (`pdf:ocr-page-count`). Tika 4.2
-already defaulted to `AUTO` and to no inline images; Dumont's own override was the whole
-cost.
-
-Left: every setting is global. Build per-source fields on the assets source, carried by
-its API, console form, export and import:
-
-- inline-image OCR, off by default, for a folder whose PDFs carry text only inside
-  diagrams;
-- Tesseract language (`TesseractOCRConfig.setLanguage`, default `eng`), e.g. `por+eng`;
-- render DPI (`OcrConfig.setDpi`);
-- the `AUTO` thresholds (`OcrConfig.StrategyAuto`: total and unmapped characters per
-  page).
-
-Edges: `DumFileUtils` builds one static `EXTRACTOR`; per-source settings mean a
-`DumTextExtractor` per source (or a per-call `ParseContext` consumer), and the DB
-connector's file fields (`DumDbRowMapper`) call the same code, so a DB source either
-gets the same fields or keeps the defaults, stated in its docs. Tesseract is not on the
-build machine, so a test that needs real OCR is skipped when `tesseract` is absent
-rather than failing; the settings themselves are tested on the `ParseContext` they
-produce.
-
 ## LIV Enrichment by external services
 
 Enrichers that hand a record to an external service, such as a document classifier, and
@@ -383,6 +356,23 @@ the import stops there.
 Build: port Dumont 2026.2 DU17 (`751b0d98`). The exchange beans read a missing list as
 empty, so the getters never return null, and a test per bean imports a source with each
 list left out.
+
+### LVI.9 Assets export drops the content field (D374)
+
+The assets exchange bean `DumAssetsSourceExchange` has no `contentField`, so
+`DumAssetsExchangeProcess` neither writes it on export nor reads it on import. A source
+that indexes its text into a named field (`contentField`, settable in the API and kept
+on the entity) is exported without it, and the imported copy saves `contentField =
+null`, so its documents carry no extracted text in that field. Nothing warns: the import
+logs success.
+
+Build: add `contentField` to `DumAssetsSourceExchange`, set it in the export builder and
+in `importSource`. Test in `DumAssetsExchangeProcessTest`: `fullExchange()` and
+`sourceEntity()` set a `contentField`, and an export-then-import round trip (the shape
+`ocrSettingsSurviveExportThenImport` uses) reads it back. While there, compare every
+`@Column` on `DumAssetsSource` with the bean's fields so no other column is silently
+dropped; a test that walks both with reflection and fails on a column the bean lacks
+keeps the next field from repeating this.
 
 ## LVII Academic repositories as sources (DSpace, OAI-PMH)
 

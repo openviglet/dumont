@@ -40,6 +40,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import com.viglet.dumont.connector.assets.commons.DumFileUtils;
+import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
 import com.viglet.dumont.connector.assets.commons.DumTikaFileAttributes;
 import com.viglet.dumont.connector.commons.spi.structured.DumEmbeddingRole;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredField;
@@ -93,10 +94,26 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
     private final AtomicInteger ocrPages = new AtomicInteger();
     private final AtomicInteger ocrFiles = new AtomicInteger();
 
+    /** The OCR settings this source's files are parsed with (D357). */
+    private final DumOcrSettings ocr;
+
     private DumStructuredSchema schema;
 
     public DumAssetsStructuredSource(DumAssetsSource source) {
         this.source = source;
+        this.ocr = ocrSettingsOf(source);
+    }
+
+    /** The source's OCR settings; a stored value Tika would reject falls back to the defaults. */
+    static DumOcrSettings ocrSettingsOf(DumAssetsSource source) {
+        DumOcrSettings settings = source.ocrSettings();
+        try {
+            return settings.validate();
+        } catch (IllegalArgumentException e) {
+            log.warn("Assets source '{}' parses with the default OCR settings: {}", source.getName(),
+                    e.getMessage());
+            return DumOcrSettings.DEFAULTS;
+        }
     }
 
     @Override
@@ -235,7 +252,7 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
     /** Tika-extract the file body for the optional {@code content} field; grounding drops a blank. */
     private Optional<String> extractContent(File file) {
         try {
-            DumTikaFileAttributes attributes = DumFileUtils.readFile(file);
+            DumTikaFileAttributes attributes = DumFileUtils.readFile(file, ocr);
             countOcr(attributes);
             return Optional.ofNullable(attributes).map(DumTikaFileAttributes::getContent)
                     .map(String::strip).filter(StringUtils::isNotBlank);

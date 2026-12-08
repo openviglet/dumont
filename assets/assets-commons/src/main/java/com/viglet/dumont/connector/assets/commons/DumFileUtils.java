@@ -127,8 +127,13 @@ public class DumFileUtils {
     }
 
     public static DumTikaFileAttributes readFile(File file) {
+        return readFile(file, DumOcrSettings.DEFAULTS);
+    }
+
+    /** Reads {@code file} with one source's OCR settings laid over the defaults (roadmap D357). */
+    public static DumTikaFileAttributes readFile(File file, DumOcrSettings ocr) {
         if (file.exists()) {
-            return parseFile(file);
+            return parseFile(file, ocr);
         } else {
             log.info("File not exists: {}", file.getAbsolutePath());
             return null;
@@ -136,19 +141,27 @@ public class DumFileUtils {
     }
 
     public static DumTikaFileAttributes parseFile(File file) {
+        return parseFile(file, DumOcrSettings.DEFAULTS);
+    }
+
+    /** Parses {@code file} with one source's OCR settings laid over the defaults (roadmap D357). */
+    public static DumTikaFileAttributes parseFile(File file, DumOcrSettings ocr) {
         if (!Files.isReadable(file.toPath())) {
             log.error("Cannot read {}", file.getAbsolutePath());
             return null;
         }
-        return getDumTikaFileAttributes(file,
+        return getDumTikaFileAttributes(file, ocr,
                 (metadata, perCall) -> EXTRACTOR.extract(file.toPath(), metadata, perCall));
     }
 
     /**
      * The file's text: each embedded document's text, then the container's own, cut at the
-     * extractor's character cap.
+     * extractor's character cap. The container and every embedded document parse with
+     * {@code ocr}, so an image a source asked to OCR is read in that source's language.
      */
-    private static DumTikaFileAttributes getDumTikaFileAttributes(File file, Extraction extraction) {
+    private static DumTikaFileAttributes getDumTikaFileAttributes(File file, DumOcrSettings ocr,
+            Extraction extraction) {
+        DumOcrSettings settings = ocr == null ? DumOcrSettings.DEFAULTS : ocr;
         StringBuilder contentFile = new StringBuilder();
         EmbeddedDocumentExtractor embeddedDocumentExtractor = new EmbeddedDocumentExtractor() {
             @Override
@@ -160,13 +173,15 @@ public class DumFileUtils {
             public void parseEmbedded(TikaInputStream stream, ContentHandler handler,
                     Metadata metadata, ParseContext parseContext, boolean outputHtml)
                     throws IOException {
-                parseDocument(stream).ifPresent(contentFile::append);
+                parseDocument(stream, settings).ifPresent(contentFile::append);
 
             }
         };
         Metadata metadata = new Metadata();
-        DumTextExtractor.Extraction result = extraction.run(metadata,
-                context -> context.set(EmbeddedDocumentExtractor.class, embeddedDocumentExtractor));
+        DumTextExtractor.Extraction result = extraction.run(metadata, context -> {
+            settings.applyTo(context);
+            context.set(EmbeddedDocumentExtractor.class, embeddedDocumentExtractor);
+        });
         contentFile.append(result.text());
         if (contentFile.length() > EXTRACTOR.maxChars()) {
             contentFile.setLength(EXTRACTOR.maxChars());
@@ -176,7 +191,7 @@ public class DumFileUtils {
 
     public static DumTikaFileAttributes parseFile(MultipartFile multipartFile) {
         try (InputStream inputStream = multipartFile.getInputStream()) {
-            return getDumTikaFileAttributes(null,
+            return getDumTikaFileAttributes(null, DumOcrSettings.DEFAULTS,
                     (metadata, perCall) -> EXTRACTOR.extract(inputStream, metadata, perCall));
         } catch (IOException e) {
             log.error(e.getMessage(), e);
@@ -303,7 +318,11 @@ public class DumFileUtils {
      * parsed or was over the byte cap.
      */
     public static Optional<String> parseDocument(InputStream stream) throws IOException {
-        DumTextExtractor.Extraction extraction = EXTRACTOR.extract(stream);
+        return parseDocument(stream, DumOcrSettings.DEFAULTS);
+    }
+
+    private static Optional<String> parseDocument(InputStream stream, DumOcrSettings ocr) {
+        DumTextExtractor.Extraction extraction = EXTRACTOR.extract(stream, new Metadata(), ocr::applyTo);
         return switch (extraction.outcome()) {
             case COMPLETE, TRUNCATED -> Optional.of(extraction.text());
             case TOO_LARGE, FAILED -> Optional.empty();
