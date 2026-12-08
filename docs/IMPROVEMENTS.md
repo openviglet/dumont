@@ -198,31 +198,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.11 Catalog and EDS imports refuse a file they cannot use (D376)
-
-D368 made the AEM, DB, web-crawler and assets imports read the upload's shape by content
-and refuse, with 400 naming the accepted shapes, anything they cannot use. The catalog
-and EDS imports were left out: `DumCatalogSourceApi.importSources` and
-`DumEDSSourceApi.importSources` still call their exchange process and return
-`ResponseEntity.ok()`, and both exchange processes log a parse error and return. So a
-zip of the wrong connector, a flat legacy file or a broken JSON answers 200 and imports
-nothing.
-
-Build: in `DumCatalogExchangeProcess` and `DumEDSExchangeProcess`, throw
-`DumSourceImportException` (connector-commons `exchange`) for an upload that does not
-parse or is not their shape: a bare array of catalog sources (or an object with
-`sources`), and the EDS zip holding `export.json`. Each API catches it and answers 400
-with the message, as the four other source APIs do. Their shapes stay their own; this is
-the refusal only, not the import modes.
-
-Tests: per plugin, an upload of `{"site":"x"}`, of `not json` and of an empty zip answer
-400 and save nothing; a valid export still imports. Docs: the REST page's Source Export
-and Import section, and the catalog page's import row, say what is refused.
-
-Server-side counts of what an import created were in D368's first design; they are
-dropped, because D366's report reads the dry-run plan instead (as Dumont 2026.2 DU16
-did).
-
 ## LVII Academic repositories as sources (DSpace, OAI-PMH)
 
 ### LVII.2 Skip the sweep when discovery lists nothing (D377)

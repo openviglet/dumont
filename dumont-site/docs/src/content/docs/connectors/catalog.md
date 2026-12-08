@@ -219,6 +219,6 @@ The repository's `catalog/dspace-dev/` folder runs a DSpace 8 backend in Docker,
 | `DELETE` | `/api/v2/catalog/source/{id}` | Delete a source |
 | `GET` | `/api/v2/catalog/source/{id}/indexAll` | Index the source now |
 | `GET` | `/api/v2/catalog/source/export` | Export every source as JSON (without secrets) |
-| `POST` | `/api/v2/catalog/source/import` | Import sources from a JSON export (multipart `file`) |
+| `POST` | `/api/v2/catalog/source/import` | Import sources from a JSON export (multipart `file`): a JSON array of sources, or an object with a `sources` array. Each source is upserted by name. An upload that does not parse, is neither shape, or holds no catalog source answers `400` and imports nothing |
 
 An import file can carry `jsonApiManifest` (an object) and `jsonApiSecrets` (an object) for each source, so a first-boot provisioning file can bring its keys.

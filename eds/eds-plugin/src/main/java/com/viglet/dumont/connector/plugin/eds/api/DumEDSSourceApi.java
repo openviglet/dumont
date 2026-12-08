@@ -17,6 +17,7 @@ package com.viglet.dumont.connector.plugin.eds.api;
 
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,8 +30,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.plugin.eds.DumEDSPluginProcess;
 import com.viglet.dumont.connector.plugin.eds.api.dto.DumEDSSourceRequest;
 import com.viglet.dumont.connector.plugin.eds.export.DumEDSExchangeProcess;
@@ -218,7 +221,11 @@ public class DumEDSSourceApi {
     @PostMapping("/import")
     @Operation(summary = "Import EDS Sources from a ZIP previously produced by /export")
     public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file) {
-        dumEDSExchangeProcess.importFromMultipartFile(file);
+        try {
+            dumEDSExchangeProcess.importFromMultipartFile(file);
+        } catch (DumSourceImportException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
         return ResponseEntity.ok().build();
     }
 }

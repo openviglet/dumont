@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityCriteria;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityReport;
 import com.viglet.dumont.connector.plugin.catalog.DumCatalogIndexer;
@@ -246,7 +247,11 @@ public class DumCatalogSourceApi {
     @PostMapping("/import")
     @Operation(summary = "Import Catalog Sources from a JSON export")
     public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file) {
-        exchangeProcess.importFromMultipartFile(file);
+        try {
+            exchangeProcess.importFromMultipartFile(file);
+        } catch (DumSourceImportException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
         return ResponseEntity.ok().build();
     }
 }

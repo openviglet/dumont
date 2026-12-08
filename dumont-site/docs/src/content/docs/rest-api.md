@@ -656,6 +656,8 @@ In the console, every source list (AEM, database, web crawler and assets) has on
 
 `remove` holds the sources the file does not name, which a replace would delete; for a merge it is always empty. A non-empty `invalid` means the import itself would be refused. The dry run reads the file with the same matching code as the import, so the two cannot disagree. `dryRun` with `mode=add`, or with a file that cannot be read, answers `400`.
 
+The catalog and EDS plugins have their own export shapes and import in add mode only (`POST /api/v2/catalog/source/import`, `POST /api/v2/eds/source/import`). They refuse a file they cannot use in the same way: an upload that does not parse or is not their export answers `400` naming what they accept, and nothing is imported. The catalog import takes a JSON array of sources or an object with a `sources` array (see [Catalog connector](/docs/connectors/catalog/)). The EDS import takes the ZIP its export wrote, whose `export.json` names each source by `title`.
+
 ---
 
 ## Related Pages

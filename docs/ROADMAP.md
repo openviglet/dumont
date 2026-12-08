@@ -129,8 +129,6 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
-- 📋 **D376** (deps: —) **The catalog and EDS imports answer 200 for a file they cannot read, and import nothing** — D368 taught only the AEM, DB, web-crawler and assets imports to refuse such a file, so a wrong upload still looks imported there. → §LVI.11
-
 ## Done when — D351
 
 - **Evidence and boundary are verified** Re-read the cited source and rendered routes,

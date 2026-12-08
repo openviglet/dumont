@@ -202,4 +202,16 @@ class DumEDSSourceApiTest {
         assertThat(api.importSources(null).getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(dumEDSExchangeProcess).importFromMultipartFile(null);
     }
+
+    @Test
+    void anImportTheExchangeRefusesAnswers400() {
+        org.springframework.web.multipart.MultipartFile file =
+                org.mockito.Mockito.mock(org.springframework.web.multipart.MultipartFile.class);
+        org.mockito.Mockito.doThrow(new com.viglet.dumont.connector.commons.exchange.DumSourceImportException("bad"))
+                .when(dumEDSExchangeProcess).importFromMultipartFile(file);
+
+        org.springframework.web.server.ResponseStatusException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class, () -> api.importSources(file));
+        assertThat(refused.getStatusCode().value()).isEqualTo(400);
+    }
 }

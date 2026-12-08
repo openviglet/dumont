@@ -269,4 +269,15 @@ class DumCatalogSourceApiTest {
         assertThat(api.importSources(null).getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(exchangeProcess).importFromMultipartFile(null);
     }
+
+    @Test
+    void anImportTheExchangeRefusesAnswers400() {
+        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+        org.mockito.Mockito.doThrow(new com.viglet.dumont.connector.commons.exchange.DumSourceImportException("bad"))
+                .when(exchangeProcess).importFromMultipartFile(file);
+
+        assertThatThrownBy(() -> api.importSources(file))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
+    }
 }

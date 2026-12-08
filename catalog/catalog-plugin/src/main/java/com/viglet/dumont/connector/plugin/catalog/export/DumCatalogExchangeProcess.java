@@ -31,6 +31,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.plugin.catalog.persistence.model.DumCatalogSource;
 import com.viglet.dumont.connector.plugin.catalog.source.DumCatalogSourceProvider;
 import com.viglet.dumont.connector.plugin.catalog.persistence.repository.DumCatalogSourceRepository;
@@ -64,6 +65,9 @@ public class DumCatalogExchangeProcess {
     private static final String OAI_PMH_PROFILE = "oaiPmhProfile";
     private static final String DSPACE_REST_URL = "dspaceRestUrl";
     private static final String SITE_KEY = "siteKey";
+    private static final String SOURCES = "sources";
+    private static final String ACCEPTED = "a JSON array of catalog sources, or an object with a \"sources\" array,"
+            + " where a source has a \"name\" and a \"catalogUrl\", \"jsonApiManifest\" or \"oaiPmhBaseUrl\"";
 
     private final DumCatalogSourceRepository sourceRepository;
 
@@ -115,30 +119,71 @@ public class DumCatalogExchangeProcess {
         }
     }
 
+    /**
+     * Imports an uploaded catalog export. Unlike a first-start file, which shares its folder with
+     * other connectors' exports and is skipped when it is not one of these, an upload that does not
+     * parse, is not a catalog export or holds no catalog source is refused before anything is saved
+     * (roadmap D376).
+     *
+     * @throws DumSourceImportException naming the accepted shapes
+     */
     @Transactional
     public void importFromMultipartFile(MultipartFile file) {
+        String payload;
         try {
-            importFromString(new String(file.getBytes(), StandardCharsets.UTF_8));
+            payload = new String(file.getBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            log.error("Failed to read uploaded catalog export: {}", e.getMessage());
+            throw new DumSourceImportException(refusalMessage("The upload could not be read"), e);
+        }
+        JSONArray sources = sourcesOf(payload);
+        if (sources == null) {
+            throw new DumSourceImportException(refusalMessage("The file is not a catalog source export"));
+        }
+        if (!sources.isEmpty() && catalogEntries(sources).isEmpty()) {
+            throw new DumSourceImportException(refusalMessage("The file holds no catalog source"));
+        }
+        catalogEntries(sources).forEach(this::upsert);
+    }
+
+    /** Parse an export and upsert each catalog source by name; non-catalog payloads are ignored. */
+    @Transactional
+    public void importFromString(String payload) {
+        JSONArray sources = sourcesOf(payload);
+        if (sources != null) {
+            catalogEntries(sources).forEach(this::upsert);
         }
     }
 
-    /** Parse a JSON array of sources and upsert each by name; non-catalog payloads are ignored. */
-    @Transactional
-    public void importFromString(String payload) {
+    /** The sources of a bare array or of an object's {@code sources} array; null for anything else. */
+    private static JSONArray sourcesOf(String payload) {
         String trimmed = payload == null ? "" : payload.trim();
-        if (!trimmed.startsWith("[")) {
-            return;
-        }
-        JSONArray array = new JSONArray(trimmed);
-        for (int i = 0; i < array.length(); i++) {
-            JSONObject json = array.optJSONObject(i);
-            if (json == null || !(json.has(CATALOG_URL) || json.has(JSON_API_MANIFEST) || json.has(OAI_PMH_BASE_URL))) {
-                continue;
+        try {
+            if (trimmed.startsWith("[")) {
+                return new JSONArray(trimmed);
             }
-            upsert(json);
+            if (trimmed.startsWith("{")) {
+                return new JSONObject(trimmed).optJSONArray(SOURCES);
+            }
+        } catch (JSONException e) {
+            log.debug("Not a catalog export: {}", e.getMessage());
         }
+        return null;
+    }
+
+    /** The entries that bind a catalog: a JSON object with a catalog URL, a manifest or an OAI-PMH endpoint. */
+    private static List<JSONObject> catalogEntries(JSONArray sources) {
+        List<JSONObject> entries = new ArrayList<>();
+        for (int i = 0; i < sources.length(); i++) {
+            JSONObject json = sources.optJSONObject(i);
+            if (json != null && (json.has(CATALOG_URL) || json.has(JSON_API_MANIFEST) || json.has(OAI_PMH_BASE_URL))) {
+                entries.add(json);
+            }
+        }
+        return entries;
+    }
+
+    private static String refusalMessage(String reason) {
+        return reason + "; nothing was imported. Accepted: " + ACCEPTED + ".";
     }
 
     private void upsert(JSONObject json) {

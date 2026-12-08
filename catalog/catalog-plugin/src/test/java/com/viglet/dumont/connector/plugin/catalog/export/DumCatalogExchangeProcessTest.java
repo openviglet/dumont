@@ -35,6 +35,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.plugin.catalog.persistence.model.DumCatalogSource;
 import com.viglet.dumont.connector.plugin.catalog.persistence.repository.DumCatalogSourceRepository;
 
@@ -129,5 +130,37 @@ class DumCatalogExchangeProcessTest {
         process.importFromFile(tempDir.resolve("nope.json").toFile());
 
         verify(sourceRepository, never()).save(any());
+    }
+
+    @Test
+    void anUploadThatIsNotACatalogExportIsRefusedAndSavesNothing() throws Exception {
+        java.io.ByteArrayOutputStream emptyZip = new java.io.ByteArrayOutputStream();
+        new java.util.zip.ZipOutputStream(emptyZip).close();
+        List<byte[]> uploads = List.of("{\"site\":\"x\"}".getBytes(StandardCharsets.UTF_8),
+                "not json".getBytes(StandardCharsets.UTF_8), emptyZip.toByteArray(),
+                "[{\"name\":\"NoUrl\"}]".getBytes(StandardCharsets.UTF_8));
+
+        for (byte[] upload : uploads) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> process.importFromMultipartFile(
+                    new org.springframework.mock.web.MockMultipartFile("file", upload)))
+                    .isInstanceOf(DumSourceImportException.class)
+                    .hasMessageContaining("nothing was imported");
+        }
+        verify(sourceRepository, never()).save(any());
+    }
+
+    @Test
+    void anUploadedExportImportsAsABareArrayOrUnderSources() {
+        when(sourceRepository.findByName(any())).thenReturn(Optional.empty());
+
+        process.importFromMultipartFile(new org.springframework.mock.web.MockMultipartFile("file",
+                "[{\"name\":\"a\",\"catalogUrl\":\"https://x.invalid/a.json\"}]".getBytes(StandardCharsets.UTF_8)));
+        process.importFromMultipartFile(new org.springframework.mock.web.MockMultipartFile("file",
+                "{\"sources\":[{\"name\":\"b\",\"catalogUrl\":\"https://x.invalid/b.json\"}]}"
+                        .getBytes(StandardCharsets.UTF_8)));
+        process.importFromMultipartFile(new org.springframework.mock.web.MockMultipartFile("file",
+                "[]".getBytes(StandardCharsets.UTF_8)));
+
+        verify(sourceRepository, org.mockito.Mockito.times(2)).save(any(DumCatalogSource.class));
     }
 }

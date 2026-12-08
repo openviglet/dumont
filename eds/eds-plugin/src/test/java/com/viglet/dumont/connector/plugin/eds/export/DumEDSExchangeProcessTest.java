@@ -266,6 +266,38 @@ class DumEDSExchangeProcessTest {
         verify(sourceRepository).save(any(DumEDSSource.class));
     }
 
+    @Test
+    void anUploadThatIsNotAnEdsExportIsRefusedAndSavesNothing(@TempDir Path tempDir) throws Exception {
+        List<byte[]> uploads = List.of("{\"site\":\"x\"}".getBytes(StandardCharsets.UTF_8),
+                "not json".getBytes(StandardCharsets.UTF_8), zipOf(tempDir, "empty", null),
+                zipOf(tempDir, "site", "{\"site\":\"x\"}"),
+                zipOf(tempDir, "other", "{\"sources\":[{\"name\":\"aem-source\"}]}"),
+                zipOf(tempDir, "broken", "{ not json"));
+
+        for (byte[] upload : uploads) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(
+                    () -> process.importFromMultipartFile(new InMemoryMultipartFile(upload)))
+                    .isInstanceOf(com.viglet.dumont.connector.commons.exchange.DumSourceImportException.class)
+                    .hasMessageContaining("nothing was imported");
+        }
+        verify(sourceRepository, org.mockito.Mockito.never()).save(any(DumEDSSource.class));
+    }
+
+    /** A zip of a folder holding {@code exportJson} as export.json, or nothing when it is null. */
+    private static byte[] zipOf(Path tempDir, String name, String exportJson) throws Exception {
+        Path contentDir = tempDir.resolve(name);
+        Files.createDirectories(contentDir);
+        if (exportJson == null) {
+            java.io.ByteArrayOutputStream empty = new java.io.ByteArrayOutputStream();
+            new java.util.zip.ZipOutputStream(empty).close();
+            return empty.toByteArray();
+        }
+        Files.writeString(contentDir.resolve("export.json"), exportJson, StandardCharsets.UTF_8);
+        File zipFile = tempDir.resolve(name + ".zip").toFile();
+        DumCommonsUtils.addFilesToZip(contentDir.toFile(), zipFile);
+        return Files.readAllBytes(zipFile.toPath());
+    }
+
     /** Minimal {@link MultipartFile} over an in-memory byte[] — avoids a spring-test dependency. */
     private record InMemoryMultipartFile(byte[] bytes) implements MultipartFile {
         @Override

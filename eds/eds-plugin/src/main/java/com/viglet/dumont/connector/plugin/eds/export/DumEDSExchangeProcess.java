@@ -34,6 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.viglet.dumont.commons.utils.DumCommonsUtils;
+import com.viglet.dumont.connector.commons.exchange.DumSourceExchangeFile;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.plugin.eds.export.bean.DumEDSExchange;
 import com.viglet.dumont.connector.plugin.eds.export.bean.DumEDSFacetExchange;
 import com.viglet.dumont.connector.plugin.eds.export.bean.DumEDSFieldMappingExchange;
@@ -54,6 +56,7 @@ import com.viglet.dumont.spring.utils.DumSpringUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -77,6 +80,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class DumEDSExchangeProcess {
 
     static final String EXPORT_FILE = "export.json";
+    /** The key that names an EDS source in an export. */
+    private static final String NAME_FIELD = "title";
 
     private final DumEDSSourceRepository dumEDSSourceRepository;
     private final DumEDSIndexRepository dumEDSIndexRepository;
@@ -202,6 +207,13 @@ public class DumEDSExchangeProcess {
         }
     }
 
+    /**
+     * Imports an uploaded EDS export. An upload that is not a zip holding an EDS {@code export.json}
+     * (or a single EDS source object) is refused before anything is saved (roadmap D376), so a wrong
+     * file never answers as if it had been imported.
+     *
+     * @throws DumSourceImportException naming the accepted shapes
+     */
     public void importFromMultipartFile(MultipartFile multipartFile) {
         File extractFolder = DumSpringUtils.extractZipFile(multipartFile);
         File parentExtractFolder = null;
@@ -215,11 +227,37 @@ public class DumEDSExchangeProcess {
         }
         File exportFile = new File(extractFolder.getAbsolutePath()
                 .concat(File.separator + EXPORT_FILE));
-        importFromFile(exportFile);
-        deleteQuietly(extractFolder);
-        if (parentExtractFolder != null) {
-            deleteQuietly(parentExtractFolder);
+        try {
+            DumSourceExchangeFile.normalize(exportFile, NAME_FIELD);
+            DumEDSExchange exchange = readUpload(exportFile);
+            if (exchange.getSources() != null && !exchange.getSources().isEmpty()) {
+                importSources(exchange);
+            }
+        } finally {
+            deleteQuietly(extractFolder);
+            if (parentExtractFolder != null) {
+                deleteQuietly(parentExtractFolder);
+            }
         }
+    }
+
+    private static DumEDSExchange readUpload(File exportFile) {
+        DumEDSExchange exchange;
+        try {
+            exchange = new ObjectMapper().readValue(exportFile, DumEDSExchange.class);
+        } catch (JacksonException e) {
+            throw new DumSourceImportException(refusalMessage("The file is not an EDS source export"), e);
+        }
+        if (exchange.getSources() != null && exchange.getSources().stream()
+                .anyMatch(s -> s == null || s.getTitle() == null || s.getTitle().isBlank())) {
+            throw new DumSourceImportException(
+                    refusalMessage("The file holds a source with no \"" + NAME_FIELD + "\", so it is not an EDS export"));
+        }
+        return exchange;
+    }
+
+    private static String refusalMessage(String reason) {
+        return reason + "; nothing was imported. Accepted: " + DumSourceExchangeFile.accepted(NAME_FIELD) + ".";
     }
 
     public void importFromFile(File exportFile) {

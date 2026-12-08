@@ -859,3 +859,4 @@
 - **D372** — An AEM or web-crawler source that leaves a list out imports with that list empty instead of stopping the whole import on a NullPointerException.
 - **D374** — An exported assets source now carries its content field through import, and a test fails on any entity column the exchange bean lacks.
 - **D375** — The AEM, DB and assets source APIs refuse a name with whitespace with 400, and add and first-start imports skip such a source while importing the rest.
+- **D376** — The catalog and EDS imports answer 400 naming the accepted shapes for an upload they cannot use, and import nothing, while first-start files stay lenient.
