@@ -35,6 +35,7 @@ import com.viglet.dumont.connector.commons.spi.structured.coverage.DumCoverageHi
 import com.viglet.dumont.connector.commons.spi.structured.coverage.DumCoverageMonitor;
 import com.viglet.dumont.connector.commons.spi.structured.coverage.DumInMemoryCoverageHistoryStore;
 import com.viglet.dumont.connector.commons.spi.structured.enrich.DumEnrichmentChain;
+import com.viglet.dumont.connector.commons.spi.structured.enrich.DumPending;
 import com.viglet.dumont.connector.commons.spi.structured.resolve.DumCanonicalKey;
 import com.viglet.dumont.connector.commons.spi.structured.resolve.DumInMemoryResolutionIndex;
 import com.viglet.dumont.connector.commons.spi.structured.resolve.DumResolutionIndex;
@@ -316,6 +317,20 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
      * whichever finish follows does not deindex them. A resolved record stays alive under its
      * canonical id (D109).
      */
+    /**
+     * Keeps alive the documents of the records still waiting on an asynchronous enricher (roadmap
+     * D358), as D104 keeps unchanged ids: what they published before stays until the answer arrives.
+     */
+    private void keepPendingAlive(DumStructuredSource structuredSource, DumConnectorSession session,
+            DumResolutionRun resolution, Collection<String> pending) {
+        if (pending.isEmpty()) {
+            return;
+        }
+        Collection<String> ids = resolution != null ? resolution.documentIds(pending) : pending;
+        int kept = dumConnectorContext.keepAlive(session, ids);
+        log.debug("Structured source '{}' kept {} pending id(s) alive", structuredSource.getSourceName(), kept);
+    }
+
     private void keepUnchangedAlive(DumStructuredSource structuredSource, DumConnectorSession session,
             DumResolutionRun resolution) {
         Collection<String> unchanged = structuredSource.unchangedIds();
@@ -392,12 +407,20 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         // extraction worker (D370), so a slow enricher is paid per thread, not per record.
         DumExtractionOutcome outcome;
         long enrichmentTimeout = enrichmentTimeoutMs();
+        // D358: a record waiting on an asynchronous enricher is held back, its last document kept.
+        List<String> pending = new ArrayList<>();
         try {
             outcome = DumBoundedExtraction.extractEach(structuredSource, structuredSource.discover(),
                     extractionConcurrency(), extractionTimeoutMs(),
                     rec -> enrichmentChain.apply(structuredSource, rec, enrichmentTimeout),
-                    rec -> publish(structuredSource, resolved(resolution, rec),
-                            session, snapshot, provenance, byType));
+                    rec -> {
+                        if (DumPending.isPending(rec)) {
+                            pending.add(rec.id());
+                        } else {
+                            publish(structuredSource, resolved(resolution, rec), session, snapshot,
+                                    provenance, byType);
+                        }
+                    });
         } catch (RuntimeException e) {
             // An exception escaped the extraction loop — finish standalone (D33) so the
             // destructive deindex sweep is skipped and the prior index survives.
@@ -408,6 +431,7 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         // D104: ids the source reports unchanged and still present stay alive without an
         // extract, so whichever finish follows does not deindex them.
         keepUnchangedAlive(structuredSource, session, resolution);
+        keepPendingAlive(structuredSource, session, resolution, pending);
         // D114: what the source found gone leaves now, whichever way the run ends below.
         int gone = deindexNow(structuredSource, session, resolution, structuredSource.goneIds());
         if (gone > 0) {
@@ -519,6 +543,11 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
     private List<String> runNotes(DumStructuredSource structuredSource) {
         List<String> notes = new ArrayList<>(structuredSource.runNotes());
         notes.addAll(enrichmentChain.runEnd(structuredSource));
+        int waiting = enrichmentChain.takePending(structuredSource);
+        if (waiting > 0) {
+            notes.add("%d record(s) wait for an asynchronous enricher and are published when it answers"
+                    .formatted(waiting));
+        }
         int timedOut = enrichmentChain.takeTimeouts(structuredSource);
         if (timedOut > 0) {
             notes.add("%d enricher call(s) took longer than %d ms; their contributions were dropped"
@@ -634,15 +663,38 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         provider().resolve(source).ifPresentOrElse(structuredSource -> {
             DumResolutionRun resolution = resolutionRun(structuredSource);
             DumConnectorSession session = newSession(structuredSource, resolution);
-            contentId.forEach(id -> structuredSource.extract(id).ifPresentOrElse(
-                    rec -> publish(structuredSource, resolved(resolution,
-                            enrichmentChain.apply(structuredSource, rec, enrichmentTimeoutMs())), session,
-                            null, null, null),
-                    () -> log.warn("No record extracted for id '{}' in source '{}'", id, source)));
-            // Read so these calls are not reported by the next full run's record (D370).
+            contentId.forEach(id -> structuredSource.extract(id)
+                    .map(rec -> enrichmentChain.apply(structuredSource, rec, enrichmentTimeoutMs()))
+                    .ifPresentOrElse(rec -> {
+                        // D358: still waiting, so the document it published before stays as it is.
+                        if (!DumPending.isPending(rec)) {
+                            publish(structuredSource, resolved(resolution, rec), session, null, null, null);
+                        }
+                    }, () -> log.warn("No record extracted for id '{}' in source '{}'", id, source)));
+            // Read so these are not reported by the next full run's record (D358, D370).
             enrichmentChain.takeTimeouts(structuredSource);
+            enrichmentChain.takePending(structuredSource);
             dumConnectorContext.finishIndexing(session, true);
         }, () -> log.error("Structured source '{}' not found", source));
+    }
+
+    /**
+     * The answer of an asynchronous enricher's service for one record (roadmap <strong>D358</strong>):
+     * stores the contributions and re-indexes the record, whose enrichment pass then merges them in
+     * place of a new call. Returns {@code false}, changing nothing, when the source is unknown or
+     * nothing waits under that correlation id, as for a record deleted since.
+     */
+    public boolean completeEnrichment(String source, String recordId, String enricher, String correlationId,
+            Map<String, Object> contributions) {
+        Optional<DumStructuredSource> structuredSource = provider().resolve(source);
+        if (structuredSource.isEmpty()
+                || !enrichmentChain.answer(structuredSource.get(), recordId, enricher, correlationId, contributions)) {
+            log.info("Dropped the answer of enricher '{}' for '{}' in source '{}': nothing waits on it",
+                    enricher, recordId, source);
+            return false;
+        }
+        indexById(source, List.of(recordId));
+        return true;
     }
 
     /**

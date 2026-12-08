@@ -83,7 +83,8 @@ public final class DumStructuredPreviewer {
 
         List<DumStructuredRecord> records = allIds.stream()
                 .limit(effectiveN)
-                .map(id -> source.extract(id).map(rec -> enrich.apply(source, rec)).orElse(null))
+                // D358: a preview writes nothing, so it never opens or closes a wait.
+                .map(id -> source.extract(id).map(rec -> enrich.preview(source, rec)).orElse(null))
                 .filter(Objects::nonNull)
                 .toList();
 

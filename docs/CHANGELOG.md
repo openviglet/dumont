@@ -840,6 +840,7 @@
 ## Track W — Enrichment by external services
 
 - **D370** — Enrichers run on the extraction workers, outside the extract timeout, and a per-enricher timeout drops an overrunning call and counts it in the run record.
+- **D358 (the in-memory mechanism)** — An enricher can answer pending: the record is held back and kept alive, later runs reuse the correlation id, and completeEnrichment merges the answer and publishes it.
 
 ## Track X — Source configuration moves between instances
 

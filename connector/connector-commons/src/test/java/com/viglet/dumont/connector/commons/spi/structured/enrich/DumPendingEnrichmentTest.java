@@ -1,0 +1,251 @@
+/*
+ *
+ * Copyright (C) 2016-2026 the original author or authors.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU General Public License as published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+ * even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If
+ * not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.viglet.dumont.connector.commons.spi.structured.enrich;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.Test;
+
+import com.viglet.dumont.connector.commons.DumConnectorContext;
+import com.viglet.dumont.connector.commons.DumConnectorSession;
+import com.viglet.dumont.connector.commons.domain.DumConnectorIndexing;
+import com.viglet.dumont.connector.commons.domain.DumJobItemWithSession;
+import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
+import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSchema;
+import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
+import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourcePlugin;
+import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourceProvider;
+
+/** An enricher that finishes later holds its record back until its service answers (roadmap D358). */
+class DumPendingEnrichmentTest {
+
+    private static final DumStructuredSchema SCHEMA = DumStructuredSchema.builder()
+            .string("title").string("label").build();
+
+    private final DumInMemoryPendingEnrichmentStore store = new DumInMemoryPendingEnrichmentStore();
+    private final Classifier classifier = new Classifier();
+    private final CapturingContext context = new CapturingContext();
+    private final List<DumStructuredRecord> records = new ArrayList<>(
+            List.of(rec("1", "Report"), rec("2", "Memo")));
+    private final Plugin plugin = new Plugin(context,
+            DumEnrichmentChain.of(classifier).withPendingStore(store), source(records));
+
+    @Test
+    void aPendingRecordIsHeldBackKeptAliveAndNoted() {
+        plugin.indexAll("docs");
+
+        assertTrue(context.items.isEmpty(), "nothing is published while its enricher works");
+        assertEquals(List.of("1", "2"), context.keptAlive, "what they published before survives the sweep");
+        assertEquals(List.of("2 record(s) wait for an asynchronous enricher and are published when it answers"),
+                context.notes);
+        assertEquals(2, classifier.calls.get());
+    }
+
+    @Test
+    void aRunWhileARecordWaitsReusesItsCorrelationIdInsteadOfSubmittingAgain() {
+        plugin.indexAll("docs");
+        plugin.indexAll("docs");
+
+        assertEquals(2, classifier.calls.get(), "the second run did not call the enricher again");
+        assertEquals("job-1", store.find("docs", "1", "classifier").orElseThrow().correlationId());
+        assertTrue(context.items.isEmpty());
+    }
+
+    @Test
+    void theAnswerIsMergedThroughTheSchemaAndPublished() {
+        plugin.indexAll("docs");
+
+        assertTrue(plugin.completeEnrichment("docs", "1", "classifier", "job-1",
+                Map.of("label", "finance", "ghost", "x")));
+
+        assertEquals(1, context.items.size(), "the answered record is published");
+        assertTrue(store.find("docs", "1", "classifier").isEmpty(), "the wait is closed");
+        assertEquals(2, classifier.calls.get(), "the answer replaced a call, it did not add one");
+
+        // The record's next pass calls the enricher again, as for any record.
+        plugin.indexById("docs", List.of("1"));
+        assertEquals(3, classifier.calls.get());
+    }
+
+    @Test
+    void anAnswerForARecordDeletedSinceIsDropped() {
+        plugin.indexAll("docs");
+        DumEnrichmentChain.of(classifier).withPendingStore(store).deindexed(source(records), "1");
+
+        assertFalse(plugin.completeEnrichment("docs", "1", "classifier", "job-1", Map.of("label", "x")));
+        assertTrue(context.items.isEmpty());
+    }
+
+    @Test
+    void anAnswerUnderAnotherCorrelationIdIsDropped() {
+        plugin.indexAll("docs");
+
+        assertFalse(plugin.completeEnrichment("docs", "1", "classifier", "job-9", Map.of("label", "x")));
+        assertFalse(store.find("docs", "1", "classifier").orElseThrow().answered());
+    }
+
+    @Test
+    void thePreviewShowsTheRecordPendingAndWritesNothing() {
+        DumEnrichmentChain chain = DumEnrichmentChain.of(classifier).withPendingStore(store);
+
+        DumStructuredRecord previewed = chain.preview(source(records), rec("1", "Report"));
+
+        assertTrue(DumPending.isPending(previewed));
+        assertTrue(store.find("docs", "1", "classifier").isEmpty(), "a preview opens no wait");
+        assertEquals(0, chain.takePending(source(records)));
+    }
+
+    @Test
+    void withoutAStoreAPendingAnswerContributesNothing() {
+        DumStructuredRecord out = DumEnrichmentChain.of(classifier).apply(source(records), rec("1", "Report"));
+
+        assertFalse(DumPending.isPending(out), "a chain that cannot wait publishes the record as it is");
+        assertFalse(out.has("label"));
+    }
+
+    // --- helpers -------------------------------------------------------------------------------
+
+    /** Submits every record to a slow service and answers with its job id. */
+    private static final class Classifier implements DumEnricher {
+        private final AtomicInteger calls = new AtomicInteger();
+
+        @Override
+        public String name() {
+            return "classifier";
+        }
+
+        @Override
+        public Map<String, Object> enrich(DumStructuredSource source, DumStructuredRecord rec) {
+            calls.incrementAndGet();
+            return DumPending.answer("job-" + rec.id());
+        }
+    }
+
+    private static DumStructuredRecord rec(String id, String title) {
+        return DumStructuredRecord.builder(id, SCHEMA).set("title", title).build();
+    }
+
+    private static DumStructuredSource source(List<DumStructuredRecord> records) {
+        return new DumStructuredSource() {
+            @Override
+            public String getSourceName() {
+                return "docs";
+            }
+
+            @Override
+            public String getProviderName() {
+                return "TEST";
+            }
+
+            @Override
+            public Collection<String> getSiteNames() {
+                return List.of();
+            }
+
+            @Override
+            public DumStructuredSchema schema() {
+                return SCHEMA;
+            }
+
+            @Override
+            public List<String> discover() {
+                return records.stream().map(DumStructuredRecord::id).toList();
+            }
+
+            @Override
+            public Optional<DumStructuredRecord> extract(String contentId) {
+                return records.stream().filter(r -> r.id().equals(contentId)).findFirst();
+            }
+        };
+    }
+
+    private static final class Plugin extends DumStructuredSourcePlugin {
+        private final DumStructuredSource source;
+
+        Plugin(DumConnectorContext context, DumEnrichmentChain chain, DumStructuredSource source) {
+            super(context, chain);
+            this.source = source;
+        }
+
+        @Override
+        protected DumStructuredSourceProvider provider() {
+            return new DumStructuredSourceProvider() {
+                @Override
+                public String getProviderName() {
+                    return "TEST";
+                }
+
+                @Override
+                public Collection<String> sourceNames() {
+                    return List.of("docs");
+                }
+
+                @Override
+                public Optional<DumStructuredSource> resolve(String sourceName) {
+                    return Optional.of(source);
+                }
+            };
+        }
+    }
+
+    private static final class CapturingContext implements DumConnectorContext {
+        private final List<DumJobItemWithSession> items = new ArrayList<>();
+        private List<String> keptAlive = List.of();
+        private List<String> notes;
+
+        @Override
+        public int keepAlive(DumConnectorSession session, Collection<String> objectIds) {
+            keptAlive = List.copyOf(objectIds);
+            return objectIds.size();
+        }
+
+        @Override
+        public void recordRunOutcome(DumConnectorSession session, boolean partial, List<String> notes) {
+            this.notes = List.copyOf(notes);
+        }
+
+        @Override
+        public boolean addJobItem(DumJobItemWithSession item) {
+            return items.add(item);
+        }
+
+        @Override
+        public void finishIndexing(DumConnectorSession session, boolean standalone) {
+            // nothing to finish
+        }
+
+        @Override
+        public List<DumConnectorIndexing> getIndexingItem(String objectId, String source, String provider) {
+            return List.of();
+        }
+
+        @Override
+        public List<String> getObjectIdByDependency(String source, String provider,
+                List<String> dependenciesObjectIdList) {
+            return List.of();
+        }
+    }
+}

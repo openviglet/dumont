@@ -16,9 +16,11 @@
 
 package com.viglet.dumont.connector.commons.spi.structured.enrich;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -64,8 +66,15 @@ import lombok.extern.slf4j.Slf4j;
  * run record.
  *
  * <p>
+ * <strong>Waiting (roadmap D358).</strong> With a {@link DumPendingEnrichmentStore}
+ * ({@link #withPendingStore}), an enricher may answer {@link DumPending}: the chain records the
+ * wait, marks the record pending and goes on with the next enricher. While the wait is open the
+ * enricher is not called again for that record; once {@link #answer} stored the contributions, the
+ * next pass over the record merges them instead of calling it, and forgets the wait.
+ *
+ * <p>
  * The chain's enrichers are fixed; build one per plugin and reuse it across records and runs. Its
- * only mutable state is the timeout count, kept per source.
+ * only mutable state is the timeout and pending counts, kept per source, and the store it was given.
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
@@ -79,10 +88,25 @@ public final class DumEnrichmentChain {
     private static final ExecutorService BOUNDED = Executors.newVirtualThreadPerTaskExecutor();
 
     private final List<DumEnricher> enrichers;
+    private final DumPendingEnrichmentStore pendingStore;
     private final Map<String, AtomicInteger> timeouts = new ConcurrentHashMap<>();
+    private final Map<String, AtomicInteger> pendings = new ConcurrentHashMap<>();
 
     private DumEnrichmentChain(List<DumEnricher> enrichers) {
+        this(enrichers, null);
+    }
+
+    private DumEnrichmentChain(List<DumEnricher> enrichers, DumPendingEnrichmentStore pendingStore) {
         this.enrichers = List.copyOf(enrichers);
+        this.pendingStore = pendingStore;
+    }
+
+    /**
+     * This chain's enrichers, able to wait on an asynchronous one (roadmap D358) through
+     * {@code store}.
+     */
+    public DumEnrichmentChain withPendingStore(DumPendingEnrichmentStore store) {
+        return new DumEnrichmentChain(enrichers, store);
     }
 
     /** A chain that does nothing — the default when a plugin declares no enrichment. */
@@ -122,11 +146,44 @@ public final class DumEnrichmentChain {
      * leaves the record as it was before that enricher, and the chain goes on with the next one.
      */
     public DumStructuredRecord apply(DumStructuredSource source, DumStructuredRecord rec, long timeoutMs) {
+        return apply(source, rec, timeoutMs, true);
+    }
+
+    /**
+     * The chain as a dry run sees it (roadmap D358): a stored answer is merged and an open wait
+     * marks the record pending, but nothing is written to the store and nothing is counted.
+     */
+    public DumStructuredRecord preview(DumStructuredSource source, DumStructuredRecord rec) {
+        return apply(source, rec, 0L, false);
+    }
+
+    private DumStructuredRecord apply(DumStructuredSource source, DumStructuredRecord rec, long timeoutMs,
+            boolean writes) {
         DumStructuredRecord current = rec;
         for (DumEnricher enricher : enrichers) {
-            current = applyOne(enricher, source, current, timeoutMs);
+            current = applyOne(enricher, source, current, timeoutMs, writes);
         }
         return current;
+    }
+
+    /**
+     * Stores what an asynchronous enricher's service answered for {@code recordId} (roadmap D358).
+     * Returns {@code false} when nothing waits under that correlation id, as for a record deleted
+     * since, or when this chain has no store.
+     */
+    public boolean answer(DumStructuredSource source, String recordId, String enricher, String correlationId,
+            Map<String, Object> contributions) {
+        return pendingStore != null && pendingStore.answer(source.getSourceName(), recordId, enricher,
+                correlationId, contributions);
+    }
+
+    /**
+     * How many records of {@code source} the chain left waiting since the last read, and resets the
+     * count (roadmap D358).
+     */
+    public int takePending(DumStructuredSource source) {
+        AtomicInteger count = pendings.remove(source.getSourceName());
+        return count == null ? 0 : count.get();
     }
 
     /**
@@ -168,6 +225,10 @@ public final class DumEnrichmentChain {
      * (roadmap D113). An enricher whose hook throws is logged and skipped.
      */
     public void deindexed(DumStructuredSource source, String documentId) {
+        if (pendingStore != null) {
+            // D358: an answer that arrives for a record gone since is dropped, not merged.
+            pendingStore.removeRecord(source.getSourceName(), documentId);
+        }
         for (DumEnricher enricher : enrichers) {
             if (!enricher.appliesTo(source)) {
                 continue;
@@ -198,9 +259,14 @@ public final class DumEnrichmentChain {
     }
 
     private DumStructuredRecord applyOne(DumEnricher enricher, DumStructuredSource source,
-            DumStructuredRecord rec, long timeoutMs) {
+            DumStructuredRecord rec, long timeoutMs, boolean writes) {
         if (!enricher.appliesTo(source)) {
             return rec;
+        }
+        Optional<DumPendingEnrichmentStore.Entry> waiting = pendingStore == null ? Optional.empty()
+                : pendingStore.find(source.getSourceName(), rec.id(), enricher.name());
+        if (waiting.isPresent()) {
+            return resume(enricher, source, rec, waiting.get(), writes);
         }
         Map<String, Object> contributions;
         try {
@@ -219,7 +285,41 @@ public final class DumEnrichmentChain {
         if (contributions == null || contributions.isEmpty()) {
             return rec;
         }
+        DumPending pending = DumPending.in(contributions);
+        if (pending != null) {
+            if (pendingStore == null) {
+                log.warn("Enricher '{}' answered pending on record '{}' in source '{}', but this chain has no"
+                        + " store to wait in - record left unchanged", enricher.name(), rec.id(),
+                        source.getSourceName());
+                return rec;
+            }
+            if (writes) {
+                pendingStore.pending(source.getSourceName(), rec.id(), enricher.name(), pending.correlationId(),
+                        Instant.now());
+            }
+            return markPending(source, rec, pending.correlationId(), writes);
+        }
         return merge(enricher, rec, contributions);
+    }
+
+    /** A record whose enricher already has a wait on file: still waiting, or answered. */
+    private DumStructuredRecord resume(DumEnricher enricher, DumStructuredSource source, DumStructuredRecord rec,
+            DumPendingEnrichmentStore.Entry entry, boolean writes) {
+        if (!entry.answered()) {
+            return markPending(source, rec, entry.correlationId(), writes);
+        }
+        if (writes) {
+            pendingStore.remove(source.getSourceName(), rec.id(), enricher.name());
+        }
+        return entry.answer().isEmpty() ? rec : merge(enricher, rec, entry.answer());
+    }
+
+    private DumStructuredRecord markPending(DumStructuredSource source, DumStructuredRecord rec,
+            String correlationId, boolean writes) {
+        if (writes && !DumPending.isPending(rec)) {
+            pendings.computeIfAbsent(source.getSourceName(), name -> new AtomicInteger()).incrementAndGet();
+        }
+        return rec.toBuilder().transientValue(DumPending.KEY, correlationId).build();
     }
 
     /** One enricher call bounded by {@code timeoutMs}; an overrun is cancelled and thrown as a timeout. */
