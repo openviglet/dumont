@@ -147,6 +147,16 @@ class DumAssetsStructuredSourceTest {
     }
 
     @Test
+    void aRunThatOcrdNothingSaysNothingAboutOcr() {
+        var structuredSource = provider(source()).resolve(SOURCE).orElseThrow();
+
+        structuredSource.extract(textFile.toFile().getAbsolutePath());
+
+        // D357: the note reports OCR cost only when a page actually needed OCR.
+        assertThat(structuredSource.runNotes()).isEmpty();
+    }
+
+    @Test
     void indexesThroughTheStructuredLoopStampingTypeAndSourceApps() {
         DumAssetsSource source = source();
         CapturingContext context = new CapturingContext();

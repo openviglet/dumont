@@ -21,9 +21,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -31,6 +29,7 @@ import org.apache.tika.exception.TikaException;
 import org.apache.tika.exception.WriteLimitReachedException;
 import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.metadata.Metadata;
+import org.apache.tika.metadata.PDF;
 import org.apache.tika.parser.AutoDetectParser;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.Parser;
@@ -64,8 +63,8 @@ import lombok.extern.slf4j.Slf4j;
  * <strong>Pages</strong> (roadmap <strong>D356</strong>). {@link #extractPages(Path)} keeps the
  * page boundaries {@link #extract(Path)} drops: a PDF comes back one {@link Page} per page, so a
  * consumer can read only the first pages, cite the page a value came from, or see which pages
- * had no text layer. The split follows the {@code <div class="page">} Tika's PDF parser emits;
- * text Tika's own OCR wrote inside a page ({@code <div class="ocr">}) marks it
+ * had no text layer. The split follows the {@code <div class="page">} Tika's PDF parser emits; a
+ * page holding more text than its text layer had, which is what Tika's own OCR added, is
  * {@link PageSource#OCR}. A format with no page structure (Office, plain text) is one page. The
  * character cap counts across pages, and the caps and outcomes are the same as {@code extract}.
  *
@@ -213,7 +212,7 @@ public final class DumTextExtractor {
             Bounded bounded) {
         PageHandler handler = new PageHandler(maxChars);
         Outcome outcome = run(stream, handler, metadata, perCall, bounded);
-        return new PagedExtraction(outcome.read() ? handler.pages() : List.of(), metadata, outcome);
+        return new PagedExtraction(outcome.read() ? handler.pages(metadata) : List.of(), metadata, outcome);
     }
 
     /** One parse into {@code handler}, answering how it ended; the handler holds what was read. */
@@ -319,6 +318,12 @@ public final class DumTextExtractor {
      * outside any page (a format with no pages, or what a PDF writes after its last page) goes to
      * the page being written, opening page 1 when none is; a page opened that way and still blank
      * becomes the first real page rather than a page of its own.
+     *
+     * <p>
+     * Tika 4 writes a page's OCR text into the same page, with no marker of its own, but it counts
+     * each page's text-layer characters in {@code pdf:chars-per-page}. So a page is
+     * {@link PageSource#OCR} when it holds more non-space text than its text layer had (none at
+     * all, for a scanned page), which is the text Tika's OCR added.
      */
     static final class PageHandler extends DefaultHandler {
         private static final String DIV = "div";
@@ -326,22 +331,31 @@ public final class DumTextExtractor {
 
         private final int maxChars;
         private final List<Buffer> pages = new ArrayList<>();
-        private final Deque<String> divs = new ArrayDeque<>();
         private Buffer current;
         private boolean inBody;
-        private int ocrDepth;
         private int written;
 
         PageHandler(int maxChars) {
             this.maxChars = maxChars;
         }
 
-        List<Page> pages() {
+        /** The pages read, each sourced against the text-layer counts Tika left in {@code metadata}. */
+        List<Page> pages(Metadata metadata) {
+            String[] textLayer = metadata == null ? new String[0] : metadata.getValues(PDF.CHARACTERS_PER_PAGE);
             List<Page> out = new ArrayList<>(pages.size());
             for (int i = 0; i < pages.size(); i++) {
-                out.add(pages.get(i).page(i + 1));
+                Integer chars = i < textLayer.length ? parseCount(textLayer[i]) : null;
+                out.add(pages.get(i).page(i + 1, chars));
             }
             return out;
+        }
+
+        private static Integer parseCount(String value) {
+            try {
+                return value == null ? null : Integer.valueOf(value.strip());
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
 
         @Override
@@ -349,24 +363,15 @@ public final class DumTextExtractor {
             String name = name(localName, qName);
             if ("body".equals(name)) {
                 inBody = true;
-            } else if (DIV.equals(name)) {
-                String css = atts.getValue(CLASS);
-                divs.push(css == null ? "" : css);
-                if ("page".equals(css)) {
-                    startPage();
-                } else if ("ocr".equals(css)) {
-                    ocrDepth++;
-                }
+            } else if (DIV.equals(name) && "page".equals(atts.getValue(CLASS))) {
+                startPage();
             }
         }
 
         @Override
         public void endElement(String uri, String localName, String qName) {
-            String name = name(localName, qName);
-            if ("body".equals(name)) {
+            if ("body".equals(name(localName, qName))) {
                 inBody = false;
-            } else if (DIV.equals(name) && !divs.isEmpty() && "ocr".equals(divs.pop())) {
-                ocrDepth--;
             }
         }
 
@@ -390,7 +395,7 @@ public final class DumTextExtractor {
             }
             int room = maxChars - written;
             int kept = Math.min(length, room);
-            current.append(ch, start, kept, ocrDepth > 0);
+            current.text.append(ch, start, kept);
             written += kept;
             if (kept < length) {
                 throw new WriteLimitReachedException(maxChars);
@@ -413,32 +418,25 @@ public final class DumTextExtractor {
         private static final class Buffer {
             private final StringBuilder text = new StringBuilder();
             private boolean implicit;
-            private boolean fromText;
-            private boolean fromOcr;
 
             Buffer(boolean implicit) {
                 this.implicit = implicit;
             }
 
-            void append(char[] ch, int start, int length, boolean ocr) {
-                text.append(ch, start, length);
-                if (!new String(ch, start, length).isBlank()) {
-                    if (ocr) {
-                        fromOcr = true;
-                    } else {
-                        fromText = true;
-                    }
-                }
-            }
-
-            Page page(int number) {
-                PageSource source = PageSource.NONE;
-                if (fromOcr) {
+            /**
+             * @param textLayer the characters this page's text layer held, or {@code null} when
+             *                  Tika did not count them (a format with no text layer of its own)
+             */
+            Page page(int number, Integer textLayer) {
+                String value = text.toString();
+                long visible = value.codePoints().filter(c -> !Character.isWhitespace(c)).count();
+                PageSource source = PageSource.TEXT_LAYER;
+                if (visible == 0) {
+                    source = PageSource.NONE;
+                } else if (textLayer != null && visible > textLayer) {
                     source = PageSource.OCR;
-                } else if (fromText) {
-                    source = PageSource.TEXT_LAYER;
                 }
-                return new Page(number, text.toString(), source);
+                return new Page(number, value, source);
             }
         }
     }

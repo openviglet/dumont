@@ -127,7 +127,7 @@ This track has no remaining pending tasks.
 
 ## Track V — Document text extraction for downstream processing
 
-- 📋 **D357** (deps: —) **The assets connector OCRs every embedded image in every PDF, including born-digital pages that already have text** — Bulk runs over contracts and invoices spend most of their time on OCR that adds nothing, and scanned pages cost the same as digital ones. → §LIII.2
+- ⏳ **D357** (deps: —) **The assets connector OCRs every embedded image in every PDF, including born-digital pages that already have text** — Tesseract language, render DPI, the AUTO thresholds and inline-image OCR are still global, not settable per source. → §LIII.2
 
 ## Track W — Enrichment by external services
 
@@ -153,6 +153,13 @@ This track has no remaining pending tasks.
 - **The hub contract survives the change** Review full names, relevant light/dark and
   mobile layouts, and links to installation, documentation and the portfolio; retain the
   product-specific behavior.
+
+## Done when — D357
+
+- **An assets source sets its own OCR language, DPI, thresholds and inline images** The
+  four fields round-trip through the source API, the console form, export and import,
+  and a test reads each one back from the ParseContext that source's extraction builds;
+  a source that sets none parses exactly as today.
 
 ## Non-goals (do NOT add as tasks)
 

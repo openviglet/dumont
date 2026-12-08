@@ -150,32 +150,30 @@ OCR spent only where a page has no text layer.
 
 ### LIII.2 OCR is not decided per page (D357)
 
-Met while designing a document classification service that reads large folders of
-contracts and invoices through the assets connector.
+The engine half shipped: `DumFileUtils.configure` (assets-commons) no longer turns on
+inline-image extraction, and sets Tika's PDF OCR strategy to `AUTO`, so a page is
+rendered and OCR'd only when its text layer is short or mostly unmapped Unicode. The
+assets run record notes how many pages were OCR'd (`pdf:ocr-page-count`). Tika 4.2
+already defaulted to `AUTO` and to no inline images; Dumont's own override was the whole
+cost.
 
-`DumFileUtils.configure(ParseContext)` (assets-commons) sets
-`PDFParserConfig.setExtractInlineImages(true)` and a default `TesseractOCRConfig` for
-every parse. Every image embedded in every PDF is OCR'd: logos, signatures and stamps in
-a born-digital contract, although the page already has a text layer. On a bulk run OCR
-dominates the time per document.
+Left: every setting is global. Build per-source fields on the assets source, carried by
+its API, console form, export and import:
 
-Build:
+- inline-image OCR, off by default, for a folder whose PDFs carry text only inside
+  diagrams;
+- Tesseract language (`TesseractOCRConfig.setLanguage`, default `eng`), e.g. `por+eng`;
+- render DPI (`OcrConfig.setDpi`);
+- the `AUTO` thresholds (`OcrConfig.StrategyAuto`: total and unmapped characters per
+  page).
 
-- OCR decided per page with Tika's PDF OCR strategy `AUTO` (a page is OCR'd only when its
-  text layer is short or mostly unmapped Unicode), thresholds configurable per source.
-  This needs no page-aware handler, so it does not wait on D356;
-- inline-image extraction off by default, on per source;
-- Tesseract language (default stays `eng`) and render DPI configurable per source;
-- the run record reports OCR'd pages, from Tika's `pdf:ocrPageCount` metadata.
-
-Edges: the configuration is a static `EXTRACTOR` today, also used by the DB connector's
-file fields (`DumDbRowMapper`), so per-source settings must reach both callers. Turning
-inline images off drops text that was only OCR'd from a diagram in a born-digital page:
-a test states it, and the assets docs page says how to turn it back on.
-`DumFileUtils.documentToText` parses the upload twice (~201-202); fix it here.
-
-Tests: a born-digital PDF with a logo runs zero OCR'd pages; a scanned PDF OCRs each
-page; a mixed one OCRs only its scanned pages.
+Edges: `DumFileUtils` builds one static `EXTRACTOR`; per-source settings mean a
+`DumTextExtractor` per source (or a per-call `ParseContext` consumer), and the DB
+connector's file fields (`DumDbRowMapper`) call the same code, so a DB source either
+gets the same fields or keeps the defaults, stated in its docs. Tesseract is not on the
+build machine, so a test that needs real OCR is skipped when `tesseract` is absent
+rather than failing; the settings themselves are tested on the `ParseContext` they
+produce.
 
 ## LIV Enrichment by external services
 

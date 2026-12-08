@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -88,6 +89,9 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
             List.of("pnm", "png", "jpg", "jpeg", "gif");
 
     private final DumAssetsSource source;
+    /** Pages Tika OCR'd in this run, and the files they came from (D357); extraction may be concurrent. */
+    private final AtomicInteger ocrPages = new AtomicInteger();
+    private final AtomicInteger ocrFiles = new AtomicInteger();
 
     private DumStructuredSchema schema;
 
@@ -232,6 +236,7 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
     private Optional<String> extractContent(File file) {
         try {
             DumTikaFileAttributes attributes = DumFileUtils.readFile(file);
+            countOcr(attributes);
             return Optional.ofNullable(attributes).map(DumTikaFileAttributes::getContent)
                     .map(String::strip).filter(StringUtils::isNotBlank);
         } catch (RuntimeException e) {
@@ -239,6 +244,27 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
                     file.getAbsolutePath(), e.getMessage());
             return Optional.empty();
         }
+    }
+
+    private void countOcr(DumTikaFileAttributes attributes) {
+        int pages = attributes == null ? 0 : attributes.getOcrPageCount();
+        if (pages > 0) {
+            ocrPages.addAndGet(pages);
+            ocrFiles.incrementAndGet();
+        }
+    }
+
+    /**
+     * How much OCR this run cost (roadmap D357): a page is OCR'd only when it has no usable text
+     * layer, so the count is the scanned pages the run met, shown in the run record.
+     */
+    @Override
+    public List<String> runNotes() {
+        int pages = ocrPages.get();
+        if (pages == 0) {
+            return List.of();
+        }
+        return List.of("OCR ran on %d page(s) in %d file(s)".formatted(pages, ocrFiles.get()));
     }
 
     private String applyPrefix(String absolutePath) {

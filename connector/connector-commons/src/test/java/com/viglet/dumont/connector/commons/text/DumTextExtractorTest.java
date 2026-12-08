@@ -30,6 +30,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.tika.metadata.Metadata;
+import org.apache.tika.metadata.PDF;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
@@ -166,21 +168,39 @@ class DumTextExtractorTest {
     }
 
     @Test
-    void textTikaOcrdInsideAPageMarksItOcr() throws SAXException {
+    void aPageHoldingMoreThanItsTextLayerWasOcrd() throws SAXException {
+        // Tika 4 writes OCR text into the page with no marker; what tells it apart is the
+        // text-layer character count it records per page.
         DumTextExtractor.PageHandler handler = new DumTextExtractor.PageHandler(1000);
         handler.startElement("", "body", "body", new AttributesImpl());
-        page(handler, "printed words", null);
-        page(handler, null, "scanned words");
-        page(handler, "both", "and scanned");
+        page(handler, "printed words");
+        page(handler, "scanned words");
+        page(handler, "both and scanned");
+        page(handler, null);
+        handler.endElement("", "body", "body");
+        Metadata metadata = new Metadata();
+        for (String chars : new String[] {"12", "0", "4", "0"}) {
+            metadata.add(PDF.CHARACTERS_PER_PAGE, chars);
+        }
+
+        List<Page> pages = handler.pages(metadata);
+
+        assertEquals(4, pages.size());
+        assertEquals(PageSource.TEXT_LAYER, pages.get(0).source());
+        assertEquals(PageSource.OCR, pages.get(1).source(), "no text layer, yet text: Tika OCR'd it");
+        assertEquals("scanned words", pages.get(1).text());
+        assertEquals(PageSource.OCR, pages.get(2).source(), "a short text layer Tika added OCR to");
+        assertEquals(PageSource.NONE, pages.get(3).source());
+    }
+
+    @Test
+    void withNoTextLayerCountsEveryPageWithTextIsTextLayer() throws SAXException {
+        DumTextExtractor.PageHandler handler = new DumTextExtractor.PageHandler(1000);
+        handler.startElement("", "body", "body", new AttributesImpl());
+        page(handler, "a paragraph of a document");
         handler.endElement("", "body", "body");
 
-        List<Page> pages = handler.pages();
-
-        assertEquals(3, pages.size());
-        assertEquals(PageSource.TEXT_LAYER, pages.get(0).source());
-        assertEquals(PageSource.OCR, pages.get(1).source());
-        assertEquals("scanned words", pages.get(1).text());
-        assertEquals(PageSource.OCR, pages.get(2).source(), "a page Tika had to OCR is an OCR page");
+        assertEquals(PageSource.TEXT_LAYER, handler.pages(new Metadata()).get(0).source());
     }
 
     @Test
@@ -189,20 +209,13 @@ class DumTextExtractorTest {
         assertThrows(IllegalArgumentException.class, () -> DumTextExtractor.builder().maxChars(0));
     }
 
-    /** One page as Tika's PDF parser writes it, with a text layer, an OCR block, or both. */
-    private static void page(DumTextExtractor.PageHandler handler, String text, String ocr) throws SAXException {
+    /** One page as Tika's PDF parser writes it; a {@code null} text is a page with nothing on it. */
+    private static void page(DumTextExtractor.PageHandler handler, String text) throws SAXException {
         AttributesImpl pageClass = new AttributesImpl();
         pageClass.addAttribute("", "class", "class", "CDATA", "page");
         handler.startElement("", "div", "div", pageClass);
         if (text != null) {
             handler.characters(text.toCharArray(), 0, text.length());
-        }
-        if (ocr != null) {
-            AttributesImpl ocrClass = new AttributesImpl();
-            ocrClass.addAttribute("", "class", "class", "CDATA", "ocr");
-            handler.startElement("", "div", "div", ocrClass);
-            handler.characters(ocr.toCharArray(), 0, ocr.length());
-            handler.endElement("", "div", "div");
         }
         handler.endElement("", "div", "div");
     }

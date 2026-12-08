@@ -22,6 +22,7 @@ import java.io.File;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.tika.metadata.Metadata;
+import org.apache.tika.metadata.PDF;
 
 /**
  *
@@ -42,6 +43,15 @@ public class DumTikaFileAttributes {
 		this.file = file;
 		this.content = content;
 		this.metadata = metadata;
+	}
+
+	/** How many of the document's pages Tika OCR'd (roadmap D357); 0 when none or not a PDF. */
+	public int getOcrPageCount() {
+		if (metadata == null) {
+			return 0;
+		}
+		Integer count = metadata.getInt(PDF.OCR_PAGE_COUNT);
+		return count == null ? 0 : count;
 	}
 
 }

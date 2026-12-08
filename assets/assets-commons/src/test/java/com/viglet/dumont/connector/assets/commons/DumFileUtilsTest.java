@@ -12,8 +12,12 @@ package com.viglet.dumont.connector.assets.commons;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
@@ -21,7 +25,20 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.tika.metadata.Metadata;
+import org.apache.tika.metadata.PDF;
+import org.apache.tika.parser.ParseContext;
+import org.apache.tika.parser.ocr.TesseractOCRConfig;
+import org.apache.tika.parser.pdf.PDFParserConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
@@ -102,6 +119,75 @@ class DumFileUtilsTest {
                 DumFileUtils.urlContentToText(java.net.URI.create("http://127.0.0.1/secret").toURL());
 
         assertThat(attrs.getContent()).isNull();
+    }
+
+    @Test
+    void ocrIsLeftToThePageAndInlineImagesAreNotExtracted() {
+        ParseContext context = new ParseContext();
+
+        DumFileUtils.configure(context);
+
+        // D357: every image in a born-digital PDF used to go through OCR on its own.
+        assertThat(context.get(PDFParserConfig.class).isExtractInlineImages()).isFalse();
+        assertThat(context.get(TesseractOCRConfig.class)).isNotNull();
+    }
+
+    @Test
+    void aBornDigitalPdfWithAnImageKeepsItsTextAndRunsNoOcr(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("contract.pdf").toFile();
+        Files.write(file.toPath(), pdfWithLogo("Clause one of a born-digital contract"));
+
+        DumTikaFileAttributes attrs = DumFileUtils.readFile(file);
+
+        assertThat(attrs.getContent()).contains("Clause one of a born-digital contract");
+        assertThat(attrs.getOcrPageCount()).as("a page with a text layer is not OCR'd").isZero();
+    }
+
+    @Test
+    void ocrPageCountReadsWhatTikaRecorded() {
+        Metadata metadata = new Metadata();
+        metadata.set(PDF.OCR_PAGE_COUNT, 3);
+
+        assertThat(new DumTikaFileAttributes(null, "", metadata).getOcrPageCount()).isEqualTo(3);
+        assertThat(new DumTikaFileAttributes(null, "", new Metadata()).getOcrPageCount()).isZero();
+        assertThat(new DumTikaFileAttributes(null, "", null).getOcrPageCount()).isZero();
+    }
+
+    @Test
+    void documentToTextParsesTheUploadOnce() throws Exception {
+        AtomicInteger reads = new AtomicInteger();
+        MockMultipartFile multipart = new MockMultipartFile("file", "report.txt", "text/plain",
+                TEXT.getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                reads.incrementAndGet();
+                return super.getInputStream();
+            }
+        };
+
+        DumFileUtils.documentToText(multipart);
+
+        assertThat(reads).hasValue(1);
+    }
+
+    /** A one-page PDF with a text layer and a small image, the way a contract carries a logo. */
+    private static byte[] pdfWithLogo(String text) throws IOException {
+        try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            BufferedImage logo = new BufferedImage(40, 40, BufferedImage.TYPE_INT_RGB);
+            PDImageXObject image = LosslessFactory.createFromImage(document, logo);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.drawImage(image, 72, 720, 40, 40);
+                content.beginText();
+                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                content.newLineAtOffset(72, 680);
+                content.showText(text);
+                content.endText();
+            }
+            document.save(out);
+            return out.toByteArray();
+        }
     }
 
     @Test

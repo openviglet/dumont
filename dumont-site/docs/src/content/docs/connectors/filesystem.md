@@ -75,6 +75,16 @@ Files that Tika cannot extract text from are silently skipped.
 
 Two caps keep one runaway file from exhausting memory: a file larger than 100 MiB is not parsed, and text past ten million characters is cut there. Either way the file is still indexed with its name, path and metadata.
 
+### OCR on PDF pages
+
+OCR needs [Tesseract](https://tesseract-ocr.github.io/) installed on the machine that runs the connector. With it, a PDF is read page by page:
+
+- A page with a text layer, the usual case for a PDF exported from a word processor, is read from that layer and not OCR'd.
+- A page with no text layer, or one whose text is too short or unreadable (a scanned page), is rendered and OCR'd as a whole page.
+- Images placed inside a page (a logo, a signature, a stamp) are not OCR'd on their own. Text that appears only inside such an image on a page that also has a text layer is therefore not indexed.
+
+When a run OCR'd any page, its run record carries a note such as `OCR ran on 12 page(s) in 3 file(s)`, so you can see what OCR cost on that run. Database sources that index files from a path column read them the same way.
+
 ---
 
 ## CLI Parameters

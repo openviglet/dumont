@@ -40,6 +40,7 @@ import org.apache.tika.metadata.DublinCore;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.ocr.TesseractOCRConfig;
+import org.apache.tika.parser.pdf.OcrConfig;
 import org.apache.tika.parser.pdf.PDFParserConfig;
 import org.springframework.web.multipart.MultipartFile;
 import org.xml.sax.ContentHandler;
@@ -109,8 +110,8 @@ public class DumFileUtils {
     public static final String HEAD = "HEAD";
 
     /**
-     * Every extraction here goes through the shared, capped extractor (roadmap D315), with the
-     * OCR and inline-image PDF settings this module has always used. Its default caps apply: a file
+     * Every extraction here goes through the shared, capped extractor (roadmap D315), with this
+     * module's OCR settings ({@link #configure(ParseContext)}). Its default caps apply: a file
      * over {@link DumTextExtractor#DEFAULT_MAX_BYTES} bytes (100 MiB) is not parsed, and content past
      * {@link DumTextExtractor#DEFAULT_MAX_CHARS} characters is cut.
      */
@@ -183,10 +184,18 @@ public class DumFileUtils {
         return null;
     }
 
-    /** OCR, and inline images in a PDF, for every parse this module runs. */
-    private static void configure(ParseContext parseContext) {
+    /**
+     * OCR decided page by page (roadmap D357): a PDF page is rendered and OCR'd only when its text
+     * layer is short or mostly unmapped Unicode, which is Tika's {@code AUTO} strategy. Images
+     * embedded in a page are not extracted, so the logo, signature and stamps of a born-digital
+     * document are no longer OCR'd one by one; a scanned page still is, as a whole page.
+     */
+    static void configure(ParseContext parseContext) {
         PDFParserConfig pdfConfig = new PDFParserConfig();
-        pdfConfig.setExtractInlineImages(true);
+        pdfConfig.setExtractInlineImages(false);
+        OcrConfig ocr = new OcrConfig();
+        ocr.setStrategy(OcrConfig.Strategy.AUTO);
+        pdfConfig.setOcr(ocr);
         parseContext.set(TesseractOCRConfig.class, new TesseractOCRConfig());
         parseContext.set(PDFParserConfig.class, pdfConfig);
     }
@@ -199,7 +208,7 @@ public class DumFileUtils {
 
     public static DumFileAttributes documentToText(MultipartFile multipartFile) {
         return Optional.ofNullable(parseFile(multipartFile))
-                .map(tikaFileAttributes -> getDumFileAttributes(parseFile(multipartFile),
+                .map(tikaFileAttributes -> getDumFileAttributes(tikaFileAttributes,
                         multipartFile.getOriginalFilename(),
                         FilenameUtils.getExtension(multipartFile.getOriginalFilename()),
                         multipartFile.getSize(),
