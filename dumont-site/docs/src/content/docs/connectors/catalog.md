@@ -201,7 +201,7 @@ Each item is looked up in REST by its handle. An item that REST reports withdraw
 
 With full text on, the connector reads the item's `TEXT` bundle first, which holds the text DSpace already extracted. When there is no `TEXT` bundle, it reads the item's `ORIGINAL` PDFs, at most three. The limits of the generic full text apply: the REST host only, 50 MiB and one million characters per file, and a 429 or 503 retried after its `Retry-After`. REST calls are spaced half a second apart. A file the public may not read (401, 403, an embargo) adds no text, and the item is still indexed with its metadata. A lookup, its bundles and one text file take about four requests per item, so the first harvest of a few hundred items runs for several minutes.
 
-DSpace's OAI-PMH answers from its own index, which is built by `dspace oai import`. A repository that never ran it answers `noRecordsMatch` to every harvest, even though the site shows items. The connector reports that as an empty, complete harvest, so ask the repository's administrators to run the import.
+DSpace's OAI-PMH answers from its own index, which is built by `dspace oai import`. A repository that never ran it answers `noRecordsMatch` to every harvest, even though the site shows items. A first harvest that lists no records, or a full one, finishes with a run note that names the import, and stores no date for the next run to ask from. Once the repository's administrators run the import, the next run lists everything. A later incremental run that lists nothing is an ordinary quiet day and carries no note.
 
 #### Try it against a local DSpace
 

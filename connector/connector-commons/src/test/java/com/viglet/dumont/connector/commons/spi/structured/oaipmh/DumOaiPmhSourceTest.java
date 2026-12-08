@@ -73,14 +73,64 @@ class DumOaiPmhSourceTest {
         assertEquals(List.of("stopped: call 1 failed (ConnectException)"), source.runNotes());
     }
 
+    /**
+     * D369: a harvest from the start that lists nothing is far more often an unfilled OAI endpoint
+     * than an empty repository, so it says so and stores no watermark for the next run to ask from.
+     */
     @Test
-    void noRecordsMatchIsAnEmptyCompleteHarvest() {
+    void aFirstHarvestThatListsNothingWarnsAndStoresNoWatermark() {
         DumInMemoryOaiPmhState state = new DumInMemoryOaiPmhState();
         DumOaiPmhSource source = source(pages(error("2026-11-02T08:00:00Z", "noRecordsMatch",
                 "No records match")), state, null);
 
         assertEquals(List.of(), source.discover());
         assertTrue(source.discoveryComplete());
+        assertEquals(List.of("the repository listed no records; no watermark was stored, so the next run"
+                + " lists everything again"), source.runNotes());
+        assertTrue(state.watermark().isEmpty());
+
+        // The next run, the endpoint filled, still asks from the start.
+        urls.clear();
+        source(pages(listRecords("2026-11-03T08:00:00Z", null, record("oai:repo:1", "One"))), state, null)
+                .discover();
+        assertEquals(BASE + "?verb=ListRecords&metadataPrefix=oai_dc", urls.getFirst());
+        assertEquals(Optional.of("2026-11-03T08:00:00Z"), state.watermark());
+    }
+
+    /** D369: a page that lists no record, with no noRecordsMatch, is the same empty first harvest. */
+    @Test
+    void anEmptyListRecordsPageOnAFirstHarvestIsTheSameWarning() {
+        DumInMemoryOaiPmhState state = new DumInMemoryOaiPmhState();
+        DumOaiPmhSource source = source(pages(listRecords("2026-11-02T08:00:00Z", null)), state, null);
+
+        source.discover();
+        assertEquals(1, source.runNotes().size());
+        assertTrue(state.watermark().isEmpty());
+    }
+
+    /** D369: an incremental run that lists nothing is a quiet day, and still advances. */
+    @Test
+    void anIncrementalRunThatListsNothingAdvancesSilently() {
+        DumInMemoryOaiPmhState state = new DumInMemoryOaiPmhState();
+        state.watermark("2026-11-01T10:00:00Z");
+        DumOaiPmhSource source = source(pages(error("2026-11-02T08:00:00Z", "noRecordsMatch",
+                "No records match")), state, null);
+
+        assertEquals(List.of(), source.discover());
+        assertTrue(source.incremental());
+        assertTrue(source.discoveryComplete());
+        assertEquals(List.of(), source.runNotes());
+        assertEquals(Optional.of("2026-11-02T08:00:00Z"), state.watermark());
+    }
+
+    /** D369: a harvest that lists only deletions listed something, so the watermark moves. */
+    @Test
+    void aFirstHarvestOfOnlyDeletionsStoresTheWatermark() {
+        DumInMemoryOaiPmhState state = new DumInMemoryOaiPmhState();
+        DumOaiPmhSource source = source(pages(listRecords("2026-11-02T08:00:00Z", null,
+                deleted("oai:repo:9"))), state, null);
+
+        source.discover();
         assertEquals(List.of(), source.runNotes());
         assertEquals(Optional.of("2026-11-02T08:00:00Z"), state.watermark());
     }

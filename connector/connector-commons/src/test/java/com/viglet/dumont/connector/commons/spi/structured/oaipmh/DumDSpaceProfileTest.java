@@ -202,6 +202,15 @@ class DumDSpaceProfileTest {
         assertEquals("acervo", harvest(false, " acervo ").extract(ID).orElseThrow().values().get("site_key"));
     }
 
+    /** D369: under the DSpace profile, an empty first harvest names the usual cause. */
+    @Test
+    void anEmptyFirstHarvestPointsAtTheOaiImport() {
+        DumOaiPmhSource source = harvest(listRecords(), false, null);
+
+        assertTrue(source.runNotes().stream().anyMatch(note -> note.contains("dspace oai import")),
+                source.runNotes().toString());
+    }
+
     @Test
     void theRestBaseIsTheConfiguredOneAndTheHarvestAsksForDim() {
         rest.publicItem("123456789/7", "u7", bundles());

@@ -310,36 +310,25 @@ did).
 
 ## LVII Academic repositories as sources (DSpace, OAI-PMH)
 
-### LVII.1 First OAI-PMH run with zero records (D369)
+### LVII.2 Skip the sweep when discovery lists nothing (D377)
 
-Seen from a consumer: a catalog source on a DSpace 9.2 repository (`oaiPmhProfile:
-dspace`, full text on), first run through `GET /api/v2/catalog/source/{id}/indexAll`.
-The run ended in a second, sent nothing, carried no note, and the row now holds an
-`oaiPmhWatermark`.
+Found while shipping D369. `DumStructuredSourcePlugin` finishes a non-incremental run
+whose discovery completed by sweeping: every id the source indexed before and this run
+did not list is deindexed. An OAI-PMH harvest that lists zero records still completes
+(D369 only stops it storing a watermark and adds a note), so a full run (incremental
+off, or a D341 list-everything run) against a repository whose OAI index was emptied,
+for example while DSpace rebuilds its OAI core, removes the whole source from the search
+index. The same holds for any structured source whose discovery returns nothing and
+reports itself complete.
 
-The repository answered `noRecordsMatch` to every `ListRecords` while its REST API
-listed items. On DSpace 7+ that means the OAI core was never filled (`dspace oai
-import`).
+Build: in the plugin's non-incremental finish, a complete discovery that listed zero ids
+while the index holds documents for the source finishes standalone (no sweep), with a
+run note saying the sweep was skipped because nothing was listed. A source that is
+really empty is rare and can be cleared by deleting the source. Do it in the plugin, not
+in the OAI source, so every structured source gets it.
 
-`DumOaiPmhSource.harvest()` reads `noRecordsMatch` as an empty, complete harvest and
-stores the watermark (DumOaiPmhSource.java ~495-513). Two costs:
-
-- The run reads as success, so a broken repository looks harvested.
-- Once fixed, the next run asks `from=` that day. On Viglet Turing this heals: the site
-  holds nothing of the source, so the run lists everything (D341). On Solr and
-  Elasticsearch, which report no inventory, older items are never listed.
-
-Build: a harvest with no `from` (first run, a D341 list-everything run, or incremental
-off) that lists zero records adds a run note and does not store the watermark. Under the
-`dspace` profile the note names `dspace oai import`; with a REST URL configured it may
-also give the REST item count. An incremental run (`from` set) that lists nothing stays
-silent and keeps advancing.
-
-No API reset is needed: with no watermark stored there is nothing to clear, and the PUT
-already clears it when the binding changes.
-
-Tests: zero records with no `from` gives a note and no watermark; the same with `from`
-set advances it silently.
+Tests: a full run with zero discovered ids and prior documents deindexes nothing and
+carries the note; a run with at least one id still sweeps as today.
 
 ## LVIII Releases and links match what the site describes
 

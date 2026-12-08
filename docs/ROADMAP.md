@@ -121,7 +121,7 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- 📋 **D369** (deps: —) **A first OAI-PMH run that lists zero records (noRecordsMatch) ends as success with no warning and stores the watermark** — A broken repository looks harvested, and on Solr or Elasticsearch, which cannot report an inventory, items older than the watermark are then never listed. → §LVII.1
+- 📋 **D377** (deps: —) **A full structured run whose discovery lists zero ids completes and sweeps away every document the source indexed** — An OAI repository whose index is briefly empty, as while DSpace rebuilds it, removes the whole source from search on its next full run. → §LVII.2
 
 ## Track D — Adoption & authoring
 

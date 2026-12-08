@@ -77,6 +77,15 @@ import lombok.extern.slf4j.Slf4j;
  * never sweeps what it was not sent; a first or a full run is not, and sweeps as usual.
  *
  * <p>
+ * <strong>An empty first harvest</strong> (roadmap D369). A harvest that sent no {@code from} and
+ * was listed no record at all, deleted or not, completes but stores no watermark and says so in a
+ * run note: a repository with nothing to list is far more often one whose OAI endpoint is not yet
+ * filled (on DSpace 7 and later, {@code dspace oai import} never ran) than an empty one. Storing the
+ * day would make the next run ask only for what changed after it, and on an index that reports no
+ * inventory (Solr, Elasticsearch) the older items would then never be listed. An incremental run
+ * that lists nothing is the ordinary quiet day, and still advances.
+ *
+ * <p>
  * <strong>Deletions.</strong> A header with {@code status="deleted"} is never discovered; its
  * identifier is reported through {@link #goneIds()} (roadmap D114), which the plugin deindexes at
  * once whatever the run mode. A repository that keeps no deletion record ({@code deletedRecord}
@@ -482,6 +491,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         from = harvestFrom();
         Set<String> tokens = new HashSet<>();
         String firstResponseDate = null;
+        int listed = 0;
         String url = firstUrl();
         while (true) {
             DumOaiPmhResponse page = call(url);
@@ -497,6 +507,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
                 }
                 return stopped(found, "stopped: the repository answered %s".formatted(describe(page.errors())));
             }
+            listed += page.records().size();
             page.records().forEach(item -> keep(found, item));
             String token = page.resumptionToken();
             if (token == null) {
@@ -508,10 +519,23 @@ public final class DumOaiPmhSource implements DumStructuredSource {
             url = withQuery("verb=ListRecords&resumptionToken=" + encode(token));
         }
         complete = true;
-        if (firstResponseDate != null) {
+        if (listed == 0 && from == null) {
+            String note = emptyHarvestNote();
+            log.warn("OAI-PMH source '{}' {}", sourceName, note);
+            notes.add(note);
+        } else if (firstResponseDate != null) {
             state.watermark(firstResponseDate);
         }
         return found;
+    }
+
+    /** D369: what a harvest from the start that listed nothing says, and what to check. */
+    private String emptyHarvestNote() {
+        String note = "the repository listed no records; no watermark was stored, so the next run lists"
+                + " everything again";
+        return dspace != null
+                ? note + ". On DSpace 7 or later, check that the OAI core was filled (dspace oai import)"
+                : note;
     }
 
     /**
