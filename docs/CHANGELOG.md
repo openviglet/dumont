@@ -855,3 +855,4 @@
 - **D368** — The AEM, DB, web-crawler and assets imports read the upload's shape by content, take a single source object, and refuse anything else with 400 in every mode.
 - **D366** — Every source list has one Import that previews the file and asks before replacing or deleting (design §LVI.4 recorded in `dumont-react/src/components/integration/use-source-archive.ts`).
 - **D371** — DumAemSourceApiIT runs in every AEM plugin build against H2, with replace cases proving the delete-and-create and that an invalid name changes nothing.
+- **D372** — An AEM or web-crawler source that leaves a list out imports with that list empty instead of stopping the whole import on a NullPointerException.

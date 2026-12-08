@@ -198,18 +198,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.8 Missing lists in an imported source (D372)
-
-`DumAemExchangeProcess` iterates `getModels()` (~340), `getAttributes()` (~376) and
-`getLocalePaths()` (~407) of each imported source without a null check, and
-`DumWCExchangeProcess` does the same with `getAttributes()` (~247). A file that leaves a
-list out, which a hand-written or trimmed file does, throws a `NullPointerException` and
-the import stops there.
-
-Build: port Dumont 2026.2 DU17 (`751b0d98`). The exchange beans read a missing list as
-empty, so the getters never return null, and a test per bean imports a source with each
-list left out.
-
 ### LVI.9 Assets export drops the content field (D374)
 
 The assets exchange bean `DumAssetsSourceExchange` has no `contentField`, so

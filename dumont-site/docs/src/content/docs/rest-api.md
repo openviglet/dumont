@@ -632,6 +632,8 @@ Export downloads a ZIP holding `export.json` with every source of that type. Imp
 - the `export.json` taken out of it, an object with a `sources` array;
 - a single source object, with its `name` (`title` for a web-crawler source), which imports as that one source.
 
+A source may leave out any of its lists (an AEM source's `localePaths`, `attributes` or `models`, a model's `targetAttrs`, a web-crawler source's lists); a list left out imports as empty.
+
 The shape is read from the content, not the file name. An upload that is none of these, or does not parse, answers `400` naming the accepted shapes, in every mode and in a dry run, and nothing is imported.
 
 | `mode` | What happens |
