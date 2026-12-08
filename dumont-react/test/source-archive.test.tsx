@@ -44,7 +44,7 @@ describe("D362: export all and import from a source list", () => {
     })
     fireEvent.click(await screen.findByRole("button", { name: /Import ZIP/ }))
     const zip = new File(["PK"], "db-sources.zip", { type: "application/zip" })
-    fireEvent.change(screen.getByLabelText("Import ZIP"), { target: { files: [zip] } })
+    fireEvent.change(screen.getByLabelText("Import ZIP or JSON"), { target: { files: [zip] } })
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     expect(post.mock.calls[0][0]).toBe("/v2/integration/local/db/source/import")
@@ -52,6 +52,18 @@ describe("D362: export all and import from a source list", () => {
     expect(form.get("file")).toBe(zip)
     await waitFor(() => expect(success).toHaveBeenCalledWith("Configuration imported successfully."))
     expect(await screen.findByText("products")).toBeDefined()
+  })
+
+  it("D365: the import picker takes the export.json out of a zip as well as the zip", async () => {
+    vi.spyOn(axios, "get").mockResolvedValue({ data: [], status: 200 } as never)
+
+    renderSurface(<IntegrationInstanceDbSourceListPage />, {
+      pattern: "/integration/:id/db-source",
+      path: "/integration/local/db-source",
+    })
+    await screen.findByRole("button", { name: /Import ZIP or JSON/ })
+
+    expect(screen.getByLabelText("Import ZIP or JSON").getAttribute("accept")).toBe(".zip,.json")
   })
 
   it("exports every web-crawler source from the WC plugin's export", async () => {

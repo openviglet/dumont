@@ -282,9 +282,9 @@
       "importApplied": "Configuração importada. Revise os campos e prossiga.",
       "exportSuccess": "Configuração exportada.",
       "exportAll": "Exportar tudo (ZIP)",
-      "importArchive": "Importar ZIP",
+      "importArchive": "Importar ZIP ou JSON",
       "exportAllFailed": "Não foi possível exportar as fontes.",
-      "importArchiveFailed": "Não foi possível importar o arquivo. Use um ZIP exportado desta lista."
+      "importArchiveFailed": "Não foi possível importar o arquivo. Use um ZIP ou o export.json dele, exportados desta lista."
     },
     "duration": {
       "milliseconds": "Milissegundos",

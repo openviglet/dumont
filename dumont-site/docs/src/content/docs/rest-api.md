@@ -626,7 +626,7 @@ GET  /api/v2/{type}/source/export
 POST /api/v2/{type}/source/import?mode=add|replace&dryRun=true|false
 ```
 
-Export downloads a ZIP holding `export.json` with every source of that type. Import takes that ZIP as the multipart `file`; the AEM import also takes a plain `.json`.
+Export downloads a ZIP holding `export.json` with every source of that type. Import takes that ZIP as the multipart `file`, or the `export.json` taken out of it (a file whose name ends in `.json`). In the console, the **Import ZIP or JSON** action of the AEM, database and web-crawler source lists accepts either.
 
 | `mode` | What happens |
 |--------|--------------|

@@ -221,18 +221,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.3 Plain JSON for every source import (D365)
-
-D360 made the AEM import read a plain `.json` (`importFromJsonUpload` in
-`DumAemExchangeProcess`): the per-source file the console exports, or an `export.json`
-taken out of its zip. The DB, web-crawler and assets `importFromMultipartFile` still
-unzip whatever arrives, so a `.json` upload fails, and the console's Import ZIP
-(`SourceArchiveInput` in `source-archive-actions.tsx`) only accepts `.zip`.
-
-Build: the same `.json` branch in the three other exchange processes, and the archive
-input accepting `.zip,.json`. Same `{ "sources": [...] }` shape as `export.json`. Port
-Dumont 2026.2 DU11 (`5f411b7f`).
-
 ### LVI.4 One import that warns before replacing (D366)
 
 The source lists (D362) offer Import ZIP, which adds and silently skips what exists, and

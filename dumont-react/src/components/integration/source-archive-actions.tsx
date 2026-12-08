@@ -7,11 +7,11 @@ import type { useSourceArchive } from "./use-source-archive";
 type SourceArchive = ReturnType<typeof useSourceArchive>;
 
 /**
- * The hidden file picker the "Import ZIP" actions open (D362). The ref and the handler come as
- * their own props, not inside the hook's object: reading a ref off an object during render is what
- * the React Compiler rule refuses.
+ * The hidden file picker the "Import ZIP or JSON" actions open (D362): a zip, or the export.json
+ * taken out of one (D365). The ref and the handler come as their own props, not inside the hook's
+ * object: reading a ref off an object during render is what the React Compiler rule refuses.
  */
-export function SourceArchiveInput({ inputRef, onChange, accept = ".zip" }: Readonly<{
+export function SourceArchiveInput({ inputRef, onChange, accept = ".zip,.json" }: Readonly<{
   inputRef: React.RefObject<HTMLInputElement | null>;
   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   accept?: string;

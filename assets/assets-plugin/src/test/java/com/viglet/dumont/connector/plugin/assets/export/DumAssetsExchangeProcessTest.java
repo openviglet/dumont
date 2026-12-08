@@ -236,6 +236,23 @@ class DumAssetsExchangeProcessTest {
     }
 
     @Test
+    void aPlainExportJsonUploadImportsLikeItsZip(@TempDir Path tempDir) throws Exception {
+        String previousUserDir = System.getProperty("user.dir");
+        System.setProperty("user.dir", tempDir.toAbsolutePath().toString());
+        try (AutoCloseable restore = () -> System.setProperty("user.dir", previousUserDir)) {
+            when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
+            byte[] json = JsonMapper.builder().build().writeValueAsBytes(
+                    new DumAssetsExchange(List.of(fullExchange().toBuilder().id(null).build())));
+
+            process.importFromMultipartFile(new NamedMultipartFile("export.json", json), DumSourceImportMode.ADD);
+
+            ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+            verify(repository).save(saved.capture());
+            assertThat(saved.getValue().getName()).isEqualTo("Docs");
+        }
+    }
+
+    @Test
     void importFromMultipartFileImportsFlatZip(@TempDir Path tempDir) throws Exception {
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 
@@ -265,6 +282,49 @@ class DumAssetsExchangeProcessTest {
         File zipFile = new File(tempDir.toFile(), "assets-" + (wrapped ? "w" : "f") + ".zip");
         DumCommonsUtils.addFilesToZip(contentRoot, zipFile);
         return Files.readAllBytes(zipFile.toPath());
+    }
+
+    /** An upload with its own file name, so a {@code .json} name takes the plain-JSON path (D365). */
+    private record NamedMultipartFile(String originalFilename, byte[] bytes) implements MultipartFile {
+        @Override
+        public String getName() {
+            return "file";
+        }
+
+        @Override
+        public String getOriginalFilename() {
+            return originalFilename;
+        }
+
+        @Override
+        public String getContentType() {
+            return "application/json";
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return bytes.length == 0;
+        }
+
+        @Override
+        public long getSize() {
+            return bytes.length;
+        }
+
+        @Override
+        public byte[] getBytes() {
+            return bytes;
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return new ByteArrayInputStream(bytes);
+        }
+
+        @Override
+        public void transferTo(File dest) throws java.io.IOException {
+            Files.write(dest.toPath(), bytes);
+        }
     }
 
     /** Minimal {@link MultipartFile} over an in-memory byte[] — avoids a spring-test dependency. */

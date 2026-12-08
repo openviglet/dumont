@@ -170,7 +170,8 @@ public class DumWCSourceApi {
     }
 
     /**
-     * Imports a zip export. {@code mode=add} (the default) skips sources that exist;
+     * Imports a zip or plain {@code .json} export (D365). {@code mode=add} (the default) skips
+     * sources that exist;
      * {@code mode=replace} makes the file the whole set (roadmap D363). A refused file answers 400
      * with the reason, and nothing is changed. With {@code dryRun=true} (replace
      * only, roadmap D364) nothing is written: the answer is what the replace would create,
