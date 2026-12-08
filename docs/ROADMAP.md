@@ -134,8 +134,7 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
-- 📋 **D366** (deps: D363 ✅, D364 ✅, D365 ✅, D367, D368) **The source lists offer overlapping imports, and none says which existing sources a file will replace** — An operator must guess between Import JSON, Import ZIP and a replacing import before picking a file. → §LVI.4
-- 📋 **D367** (deps: D363 ✅) **No source import updates the sources a file names while keeping the others** — An import either skips what exists or replaces the whole set, so syncing a few sources deletes unrelated ones or needs deletions by hand. → §LVI.5
+- 📋 **D366** (deps: D363 ✅, D364 ✅, D365 ✅, D367 ✅, D368) **The source lists offer overlapping imports, and none says which existing sources a file will replace** — An operator must guess between Import JSON, Import ZIP and a replacing import before picking a file. → §LVI.4
 - 📋 **D368** (deps: —) **A source import answers 200 for a file it cannot read or that names no source, and imports nothing** — Every exchange process logs its error and every import endpoint returns 200, so a wrong file looks imported and nobody learns why nothing appeared. → §LVI.6
 - 📋 **D371** (deps: D363 ✅) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7
 - 📋 **D372** (deps: —) **An imported source that omits localePaths, attributes or models fails the whole import with a NullPointerException** — A hand-written or trimmed source file is a normal input, and one missing list aborts every source after it. → §LVI.8

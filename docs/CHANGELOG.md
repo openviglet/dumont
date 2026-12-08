@@ -847,3 +847,4 @@
 - **D363** — AEM, DB, web-crawler and assets imports take mode=replace: the file becomes the whole set in one transaction, and a bad file answers 400 and changes nothing.
 - **D364** — POST .../import?mode=replace&dryRun=true answers what the replace would create, overwrite, remove and refuse, through the same plan the write uses, and writes nothing.
 - **D365** — The DB, web-crawler and assets imports read a plain export.json as well as its zip, and the console's Import ZIP or JSON picker accepts both.
+- **D367** — The AEM, DB, web-crawler and assets imports take mode=merge: sources the file names are recreated from it, new ones created, the rest kept; dryRun previews it.

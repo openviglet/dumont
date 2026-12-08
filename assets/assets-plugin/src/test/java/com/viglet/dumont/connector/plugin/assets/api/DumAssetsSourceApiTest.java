@@ -195,7 +195,7 @@ class DumAssetsSourceApiTest {
     @Test
     void aDryRunAnswersThePlanAndWritesNothing() {
         DumSourceReplacePlan plan = new DumSourceReplacePlan(List.of("Docs"), List.of(), List.of("Legacy"), List.of());
-        when(exchangeProcess.planFromMultipartFile(null)).thenReturn(plan);
+        when(exchangeProcess.planFromMultipartFile(null, DumSourceImportMode.REPLACE)).thenReturn(plan);
 
         ResponseEntity<Object> response = api.importSources(null, "replace", true);
 
@@ -208,7 +208,7 @@ class DumAssetsSourceApiTest {
         assertThatThrownBy(() -> api.importSources(null, "add", true))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        verify(exchangeProcess, never()).planFromMultipartFile(any());
+        verify(exchangeProcess, never()).planFromMultipartFile(any(), any());
     }
 
     @Test
@@ -219,7 +219,7 @@ class DumAssetsSourceApiTest {
         assertThatThrownBy(() -> api.importSources(null, "replace", false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> api.importSources(null, "merge", false))
+        assertThatThrownBy(() -> api.importSources(null, "upsert", false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }

@@ -623,7 +623,7 @@ The AEM, database, web-crawler and assets plugins each export and import their o
 
 ```
 GET  /api/v2/{type}/source/export
-POST /api/v2/{type}/source/import?mode=add|replace&dryRun=true|false
+POST /api/v2/{type}/source/import?mode=add|replace|merge&dryRun=true|false
 ```
 
 Export downloads a ZIP holding `export.json` with every source of that type. Import takes that ZIP as the multipart `file`, or the `export.json` taken out of it (a file whose name ends in `.json`). In the console, the **Import ZIP or JSON** action of the AEM, database and web-crawler source lists accepts either.
@@ -632,16 +632,17 @@ Export downloads a ZIP holding `export.json` with every source of that type. Imp
 |--------|--------------|
 | `add` (default) | The file's sources are created. A source that already exists is skipped: AEM matches by id or name, the other plugins by id. Nothing is changed or removed. |
 | `replace` | The file becomes the whole set for that type. Every existing source of the type is deleted and the file's sources are created, in one transaction. Ids are regenerated; names are kept, so indexing history, rules and statistics stay attached. |
+| `merge` | The file updates the sources it names and leaves the rest alone. A source whose name is in the file is deleted and recreated from it, a new name is created, and an existing source the file does not name is kept. One transaction, as with `replace`. |
 
-A replace is refused with `400` and changes nothing when the file cannot be read, or when a source name in it is blank, repeated, or (except for web-crawler sources, whose names are display titles) contains whitespace. The message names every offending entry. An unknown `mode` also answers `400`.
+A replace or merge is refused with `400` and changes nothing when the file cannot be read, or when a source name in it is blank, repeated, or (except for web-crawler sources, whose names are display titles) contains whitespace. The message names every offending entry. An unknown `mode` also answers `400`.
 
-To see what a replace would do before running it, send the same file with `mode=replace&dryRun=true`. Nothing is written, and the answer lists the source names by outcome:
+To see what a replace or merge would do before running it, send the same file with `dryRun=true`. Nothing is written, and the answer lists the source names by outcome:
 
 ```json
 { "create": ["manuals"], "overwrite": ["docs"], "remove": ["legacy"], "invalid": [] }
 ```
 
-`remove` holds the sources the file does not name, which a replace would delete. A non-empty `invalid` means the replace itself would be refused. The dry run reads the file with the same matching code as the replace, so the two cannot disagree. `dryRun` with `mode=add`, or with a file that cannot be read, answers `400`.
+`remove` holds the sources the file does not name, which a replace would delete; for a merge it is always empty. A non-empty `invalid` means the import itself would be refused. The dry run reads the file with the same matching code as the import, so the two cannot disagree. `dryRun` with `mode=add`, or with a file that cannot be read, answers `400`.
 
 ---
 

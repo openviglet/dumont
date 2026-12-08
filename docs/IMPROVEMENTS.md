@@ -242,24 +242,6 @@ the source page's own Import/Export JSON stays. Strings in en and pt, and a case
 `test/source-archive.test.tsx`. Port Dumont 2026.2 DU12 and DU16 (`2012a6c9`,
 `426176a3`).
 
-### LVI.5 Import that merges by name (D367)
-
-The source imports have two modes once D363 lands: `add` skips every source whose id or
-name exists, and `replace` makes the file the whole set, deleting what it does not name.
-The common case sits between them: bring sources from another environment and update the
-ones that already exist here, leaving the rest alone. Today that takes either a replace,
-which deletes unrelated sources, or deleting the stale ones by hand before an add.
-
-Build: a third mode, `merge`, on the AEM, DB, web-crawler and assets imports. A source
-whose name matches one in the file is replaced by the file's version (deleted and
-recreated under the same name, as D363 does; history is keyed by name); a new name is
-created; an existing source the file does not name is kept. Same transaction and refusal
-rules as `replace`: invalid names refuse the whole file before anything is written.
-`dryRun=true` (D364) answers for `merge` too, with `remove` always empty, reusing
-`DumSourceReplacePlan` so the preview and the write match by the same code.
-
-Port Dumont 2026.2 DU14 (`87e427e5`).
-
 ### LVI.6 Imports refuse a file they cannot use (D368)
 
 First filed as "the server imports ignore the JSON a source page exports for a single

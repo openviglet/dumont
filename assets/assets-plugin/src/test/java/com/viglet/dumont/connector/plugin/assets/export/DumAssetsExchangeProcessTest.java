@@ -215,6 +215,36 @@ class DumAssetsExchangeProcessTest {
     }
 
     @Test
+    void mergeRecreatesTheSourcesTheFileNamesAndKeepsTheOthers() {
+        DumAssetsSource docs = sourceEntity();
+        DumAssetsSource legacy = sourceEntity().toBuilder().id("a2").name("Legacy").build();
+        when(repository.findAll()).thenReturn(List.of(docs, legacy));
+        DumAssetsSourceExchange fresh = fullExchange().toBuilder().name("Manuals").build();
+
+        var plan = process.mergeSources(new DumAssetsExchange(List.of(fullExchange(), fresh)));
+
+        verify(repository).deleteAll(List.of(docs));
+        verify(repository, never()).deleteAll();
+        ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+        verify(repository, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(DumAssetsSource::getName).containsExactly("Docs", "Manuals");
+        assertThat(plan.overwrite()).containsExactly("Docs");
+        assertThat(plan.create()).containsExactly("Manuals");
+        assertThat(plan.remove()).isEmpty();
+    }
+
+    @Test
+    void aMergeDryRunNeverRemoves() {
+        when(repository.findAll()).thenReturn(List.of(sourceEntity().toBuilder().name("Legacy").build()));
+
+        var plan = process.planFromFile(writeJson(new DumAssetsExchange(List.of(fullExchange()))),
+                DumSourceImportMode.MERGE);
+
+        assertThat(plan.create()).containsExactly("Docs");
+        assertThat(plan.remove()).isEmpty();
+    }
+
+    @Test
     void aDryRunOfAnUnreadableFileIsRefused(@TempDir Path tempDir) throws Exception {
         Path broken = tempDir.resolve("export.json");
         Files.writeString(broken, "{ not json");
