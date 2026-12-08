@@ -9,6 +9,10 @@
 
 package com.viglet.dumont.connector.plugin.webcrawler.api;
 
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
@@ -165,10 +169,20 @@ public class DumWCSourceApi {
         return dumWCExchangeProcess.exportObject(response);
     }
 
+    /**
+     * Imports a zip export. {@code mode=add} (the default) skips sources that exist;
+     * {@code mode=replace} makes the file the whole set (roadmap D363). A refused file answers 400
+     * with the reason, and nothing is changed.
+     */
     @PostMapping("/import")
     @Operation(summary = "Import WC Sources from ZIP")
-    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file) {
-        dumWCExchangeProcess.importFromMultipartFile(file);
+    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file,
+            @RequestParam(name = "mode", required = false) String mode) {
+        try {
+            dumWCExchangeProcess.importFromMultipartFile(file, DumSourceImportMode.of(mode));
+        } catch (DumSourceImportException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
         return ResponseEntity.ok().build();
     }
 }

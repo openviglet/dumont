@@ -617,6 +617,26 @@ Returns an empty AEM source model for reference.
 
 ---
 
+## Source Export and Import
+
+The AEM, database, web-crawler and assets plugins each export and import their own sources. `{type}` is `aem`, `db`, `wc` or `assets`.
+
+```
+GET  /api/v2/{type}/source/export
+POST /api/v2/{type}/source/import?mode=add|replace
+```
+
+Export downloads a ZIP holding `export.json` with every source of that type. Import takes that ZIP as the multipart `file`; the AEM import also takes a plain `.json`.
+
+| `mode` | What happens |
+|--------|--------------|
+| `add` (default) | The file's sources are created. A source that already exists is skipped: AEM matches by id or name, the other plugins by id. Nothing is changed or removed. |
+| `replace` | The file becomes the whole set for that type. Every existing source of the type is deleted and the file's sources are created, in one transaction. Ids are regenerated; names are kept, so indexing history, rules and statistics stay attached. |
+
+A replace is refused with `400` and changes nothing when the file cannot be read, or when a source name in it is blank, repeated, or (except for web-crawler sources, whose names are display titles) contains whitespace. The message names every offending entry. An unknown `mode` also answers `400`.
+
+---
+
 ## Related Pages
 
 | Page | Description |

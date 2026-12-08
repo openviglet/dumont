@@ -146,8 +146,8 @@ class DumDbSourceApiTest {
         api.exportSources(null);
         verify(exchangeProcess).exportObject(null);
 
-        ResponseEntity<Object> response = api.importSources(null);
+        ResponseEntity<Object> response = api.importSources(null, null);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(exchangeProcess).importFromMultipartFile(null);
+        verify(exchangeProcess).importFromMultipartFile(null, com.viglet.dumont.connector.commons.exchange.DumSourceImportMode.ADD);
     }
 }

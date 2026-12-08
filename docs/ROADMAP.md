@@ -134,15 +134,15 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
-- 📋 **D363** (deps: —) **A source import can only add, so a file cannot overwrite the sources an instance already has** — Every import skips a source whose id or name exists, so making an environment match a file means deleting sources by hand first. → §LVI.1
-- 📋 **D364** (deps: D363) **No source API can say what an import would create, overwrite or remove before it writes** — A replacing import deletes what the file does not name, and the console cannot warn about it without a preview. → §LVI.2
+- 📋 **D364** (deps: D363 ✅) **No source API can say what an import would create, overwrite or remove before it writes** — A replacing import deletes what the file does not name, and the console cannot warn about it without a preview. → §LVI.2
 - 📋 **D365** (deps: —) **The DB, web-crawler and assets imports and the console's Import ZIP refuse a plain JSON file** — Only the AEM import reads a .json since D360, so the export.json the others write must be zipped again before it can go back in. → §LVI.3
-- 📋 **D366** (deps: D363, D364, D365, D367, D368) **The source lists offer overlapping imports, and none says which existing sources a file will replace** — An operator must guess between Import JSON, Import ZIP and a replacing import before picking a file. → §LVI.4
-- 📋 **D367** (deps: D363) **No source import updates the sources a file names while keeping the others** — An import either skips what exists or replaces the whole set, so syncing a few sources deletes unrelated ones or needs deletions by hand. → §LVI.5
+- 📋 **D366** (deps: D363 ✅, D364, D365, D367, D368) **The source lists offer overlapping imports, and none says which existing sources a file will replace** — An operator must guess between Import JSON, Import ZIP and a replacing import before picking a file. → §LVI.4
+- 📋 **D367** (deps: D363 ✅) **No source import updates the sources a file names while keeping the others** — An import either skips what exists or replaces the whole set, so syncing a few sources deletes unrelated ones or needs deletions by hand. → §LVI.5
 - 📋 **D368** (deps: —) **A source import answers 200 for a file it cannot read or that names no source, and imports nothing** — Every exchange process logs its error and every import endpoint returns 200, so a wrong file looks imported and nobody learns why nothing appeared. → §LVI.6
-- 📋 **D371** (deps: D363) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7
+- 📋 **D371** (deps: D363 ✅) **The AEM plugin's JPA integration test cannot start, and the build never runs it** — DumAemSourceApiIT has no test configuration and no failsafe run, so a replacing import is never proven against a real repository before it ships. → §LVI.7
 - 📋 **D372** (deps: —) **An imported source that omits localePaths, attributes or models fails the whole import with a NullPointerException** — A hand-written or trimmed source file is a normal input, and one missing list aborts every source after it. → §LVI.8
 - 📋 **D374** (deps: —) **An exported assets source loses its content field, so the imported copy indexes no extracted text there** — The exchange bean has no contentField, so export omits it and import saves null without a warning. → §LVI.9
+- 📋 **D375** (deps: —) **The source APIs and add imports save a source name with whitespace, which then fails on its first run** — Only the console forms refuse it, yet the name is the path segment of every index, reindex, audit and monitoring URL. → §LVI.10
 
 ## Done when — D351
 

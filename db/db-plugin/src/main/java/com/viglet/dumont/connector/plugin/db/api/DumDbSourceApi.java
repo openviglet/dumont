@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,8 +34,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.plugin.db.DumDbPluginProcess;
 import com.viglet.dumont.connector.plugin.db.api.dto.DumDbSourceRequest;
 import com.viglet.dumont.connector.plugin.db.export.DumDbExchangeProcess;
@@ -178,10 +182,20 @@ public class DumDbSourceApi {
         return dumDbExchangeProcess.exportObject(response);
     }
 
+    /**
+     * Imports a zip export. {@code mode=add} (the default) skips sources that exist;
+     * {@code mode=replace} makes the file the whole set (roadmap D363). A refused file answers 400
+     * with the reason, and nothing is changed.
+     */
     @PostMapping("/import")
     @Operation(summary = "Import DB Sources from ZIP")
-    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file) {
-        dumDbExchangeProcess.importFromMultipartFile(file);
+    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file,
+            @RequestParam(name = "mode", required = false) String mode) {
+        try {
+            dumDbExchangeProcess.importFromMultipartFile(file, DumSourceImportMode.of(mode));
+        } catch (DumSourceImportException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
         return ResponseEntity.ok().build();
     }
 }

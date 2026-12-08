@@ -18,9 +18,13 @@
 
 package com.viglet.dumont.connector.plugin.aem.api;
 
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -241,10 +245,20 @@ public class DumAemSourceApi {
         return dumAemExchangeProcess.exportObject(response);
     }
 
+    /**
+     * Imports a zip or plain {@code .json} export. {@code mode=add} (the default) skips sources that
+     * exist; {@code mode=replace} makes the file the whole set (roadmap D363). A refused file answers
+     * 400 with the reason, and nothing is changed.
+     */
     @PostMapping("/import")
     @Operation(summary = "Import AEM Sources from ZIP")
-    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file) {
-        dumAemExchangeProcess.importFromMultipartFile(file);
+    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file,
+            @RequestParam(name = "mode", required = false) String mode) {
+        try {
+            dumAemExchangeProcess.importFromMultipartFile(file, DumSourceImportMode.of(mode));
+        } catch (DumSourceImportException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
         return ResponseEntity.ok().build();
     }
 }

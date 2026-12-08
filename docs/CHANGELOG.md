@@ -844,3 +844,4 @@
 - **D360** — GET /api/v2/aem/source/export downloads every AEM source as a zip holding export.json, and POST /api/v2/aem/source/import takes that zip or a plain .json back, like the DB and web-crawler plugins.
 - **D361** — The AEM source form and wizard, the DB, assets and catalog source forms refuse a name with whitespace before saving, and say it is the key in indexing and monitoring URLs.
 - **D362** — The AEM, DB and web-crawler source lists offer Export all (ZIP) and Import ZIP, also on an empty list, against each plugin's own export and import, and reload after an import.
+- **D363** — AEM, DB, web-crawler and assets imports take mode=replace: the file becomes the whole set in one transaction, and a bad file answers 400 and changes nothing.

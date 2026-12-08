@@ -18,6 +18,7 @@ package com.viglet.dumont.connector.plugin.assets.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +35,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.plugin.assets.DumAssetsPluginProcess;
 import com.viglet.dumont.connector.plugin.assets.api.dto.DumAssetsSourceRequest;
 import com.viglet.dumont.connector.plugin.assets.export.DumAssetsExchangeProcess;
@@ -178,7 +181,26 @@ class DumAssetsSourceApiTest {
     void exportAndImportDelegate() {
         api.export(null);
         verify(exchangeProcess).exportObject(null);
-        assertThat(api.importSources(null).getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(exchangeProcess).importFromMultipartFile(null);
+        assertThat(api.importSources(null, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(exchangeProcess).importFromMultipartFile(null, DumSourceImportMode.ADD);
+    }
+
+    @Test
+    void importInReplaceModeDelegatesTheMode() {
+        assertThat(api.importSources(null, "replace").getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(exchangeProcess).importFromMultipartFile(null, DumSourceImportMode.REPLACE);
+    }
+
+    @Test
+    void aRefusedImportAndAnUnknownModeAnswer400() {
+        doThrow(new DumSourceImportException("refused")).when(exchangeProcess)
+                .importFromMultipartFile(null, DumSourceImportMode.REPLACE);
+
+        assertThatThrownBy(() -> api.importSources(null, "replace"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> api.importSources(null, "merge"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 }

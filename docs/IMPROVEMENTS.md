@@ -221,31 +221,6 @@ run it keys.
 Four lines that let an operator make an instance's sources match one exported file, with
 a warning before anything is overwritten or removed.
 
-### LVI.1 Import that replaces every source (D363)
-
-Every source import (`POST /api/v2/{aem,db,wc,assets}/source/import`, the console's
-Import ZIP from D362, and the first-start import) only adds. AEM skips a source whose id
-or name exists (`isNewSource` in `DumAemExchangeProcess`); DB, web-crawler and assets
-skip by id only (the `findById` filters in their exchange processes), so a same-name
-source with another id is created twice. Nothing can make an instance's sources match a
-file.
-
-Port Dumont 2026.2 DU9 (`acf19185`) as it shipped, not as first designed: a `mode`
-parameter, `add` (the default) and `replace`. In `replace` the file is the whole set for
-that connector type: existing sources are deleted and the file's created, in one
-transaction, so ids regenerate; indexing history is keyed by the source name, so it
-stays attached. Matching and its outcome live in `DumSourceReplacePlan`,
-`DumSourceImportMode` and `DumSourceImportException` (connector-commons `exchange`). A
-name with whitespace (D361) refuses the whole file. The first-start import keeps `add`.
-
-Edge the port must add: because DB, web-crawler and assets matched by id, an instance
-may already hold two sources with one name, and `findByName` returns an `Optional`,
-which throws on two. `replace` refuses such an instance with 400 naming the duplicates
-rather than failing on the lookup.
-
-Out of scope: the catalog import already upserts by name, and the EDS import keeps
-adding by id.
-
 ### LVI.2 Dry run of a replacing import (D364)
 
 D363's `replace` deletes every source the file does not name and overwrites the rest, so
@@ -373,6 +348,26 @@ in `importSource`. Test in `DumAssetsExchangeProcessTest`: `fullExchange()` and
 `@Column` on `DumAssetsSource` with the bean's fields so no other column is silently
 dropped; a test that walks both with reflection and fails on a column the bean lacks
 keeps the next field from repeating this.
+
+### LVI.10 Source names with whitespace reach the server (D375)
+
+D361 refuses a source name holding whitespace in the console forms only. The name is the
+path segment of `/api/v2/connector/index/{name}`, `reindex`, `audit` and the monitoring
+endpoints, so a name with a space saves fine through the source APIs (`POST`/`PUT
+/api/v2/{aem,db,assets}/source`) or arrives through an `add` import or the first-start
+import, and then fails on its first run.
+
+D363 brought `DumSourceNames` (connector-commons) over from 2026.2 for the replacing
+import, which refuses such a file whole. The rest of the rule is a port of Dumont 2026.2
+DU6 (`dc39cc05`):
+
+- The AEM, DB and assets source APIs answer 400 with `DumSourceNames.RULE` on create and update when `isValid(name)` is false.
+- The `add` imports (AEM, DB, assets) and the first-start import skip such a source, log the rule with its name, and still import the rest of the file. The web crawler is exempt: its `title` is a display label, not a URL key, which is why `DumSourceReplacePlan` is called with `namesAreUrlKeys = false` there.
+
+Tests: per plugin, an API create and update with `"my source"` answer 400 and save
+nothing; an `add` import of `[spaced, plain]` saves only `plain` (2026.2's
+`shouldSkipASourceWhoseNameHasWhitespace` in `DumAemExchangeProcessTest` is the shape).
+Docs: the REST page's Source Export and Import section says what an `add` import skips.
 
 ## LVII Academic repositories as sources (DSpace, OAI-PMH)
 

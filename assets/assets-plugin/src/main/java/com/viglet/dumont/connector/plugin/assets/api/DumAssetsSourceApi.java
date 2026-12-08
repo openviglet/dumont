@@ -11,6 +11,8 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.plugin.assets.DumAssetsPluginProcess;
 import com.viglet.dumont.connector.plugin.assets.api.dto.DumAssetsSourceRequest;
 import com.viglet.dumont.connector.plugin.assets.export.DumAssetsExchangeProcess;
@@ -110,8 +112,19 @@ public class DumAssetsSourceApi {
     @GetMapping("/export") @Operation(summary = "Export all Assets Sources")
     public StreamingResponseBody export(HttpServletResponse response) { return exchangeProcess.exportObject(response); }
 
+    /**
+     * Imports a zip export. {@code mode=add} (the default) skips sources that exist;
+     * {@code mode=replace} makes the file the whole set (roadmap D363). A refused file answers 400
+     * with the reason, and nothing is changed.
+     */
     @PostMapping("/import") @Operation(summary = "Import Assets Sources from ZIP")
-    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file) {
-        exchangeProcess.importFromMultipartFile(file); return ResponseEntity.ok().build();
+    public ResponseEntity<Object> importSources(@RequestParam("file") MultipartFile file,
+            @RequestParam(name = "mode", required = false) String mode) {
+        try {
+            exchangeProcess.importFromMultipartFile(file, DumSourceImportMode.of(mode));
+        } catch (DumSourceImportException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+        return ResponseEntity.ok().build();
     }
 }

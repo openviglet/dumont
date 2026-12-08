@@ -46,6 +46,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.viglet.dumont.commons.utils.DumCommonsUtils;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
+import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.plugin.assets.export.bean.DumAssetsExchange;
 import com.viglet.dumont.connector.plugin.assets.export.bean.DumAssetsSourceExchange;
 import com.viglet.dumont.connector.plugin.assets.persistence.model.DumAssetsSource;
@@ -164,6 +166,48 @@ class DumAssetsExchangeProcessTest {
         assertThat(saved.getValue().getOcrLanguage()).isNull();
         assertThat(saved.getValue().getOcrDpi()).isNull();
         assertThat(saved.getValue().getName()).isEqualTo("Docs");
+    }
+
+    @Test
+    void replaceDeletesEverySourceThenCreatesTheFilesWithGeneratedIds() {
+        DumAssetsSource legacy = sourceEntity().toBuilder().name("Legacy").build();
+        when(repository.findAll()).thenReturn(List.of(legacy));
+        ArgumentCaptor<DumAssetsSource> saved = ArgumentCaptor.forClass(DumAssetsSource.class);
+
+        var plan = process.replaceSources(new DumAssetsExchange(List.of(fullExchange())));
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(repository);
+        order.verify(repository).deleteAll();
+        order.verify(repository).flush();
+        order.verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getName()).isEqualTo("Docs");
+        assertThat(saved.getValue().getId()).isNull();
+        assertThat(plan.create()).containsExactly("Docs");
+        assertThat(plan.remove()).containsExactly("Legacy");
+    }
+
+    @Test
+    void replaceRefusesAFileWithAnInvalidNameBeforeDeletingAnything() {
+        DumAssetsExchange exchange = new DumAssetsExchange(
+                List.of(fullExchange().toBuilder().name("My Docs").build()));
+
+        org.junit.jupiter.api.Assertions.assertThrows(DumSourceImportException.class,
+                () -> process.replaceSources(exchange));
+
+        verify(repository, never()).deleteAll();
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void replaceRefusesAnUnreadableFileInsteadOfSkippingIt(@TempDir Path tempDir) throws Exception {
+        Path broken = tempDir.resolve("export.json");
+        Files.writeString(broken, "{ not json");
+        File file = broken.toFile();
+
+        org.junit.jupiter.api.Assertions.assertThrows(DumSourceImportException.class,
+                () -> process.importFromFile(file, DumSourceImportMode.REPLACE));
+
+        verify(repository, never()).deleteAll();
     }
 
     @Test
