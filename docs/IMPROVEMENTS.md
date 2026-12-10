@@ -201,3 +201,43 @@ a warning before anything is overwritten or removed.
 ## LVII Academic repositories as sources (DSpace, OAI-PMH)
 
 ## LVIII Releases and links match what the site describes
+
+## LIX Academic repositories as sources (DSpace, OAI-PMH)
+
+### LIX.1 The DSpace profile lists through REST when OAI is empty (D378)
+
+An education site's repository (DSpace 9.2, backend at `/server-<name>` rather than
+`/server`) is configured as a catalog source with `oaiPmhProfile: dspace`,
+`oaiPmhBaseUrl` and `dspaceRestUrl`, on the build that ships D314, D315, D369 and D377.
+`indexAll` ends at once:
+
+```
+WARN DumOaiPmhSource: OAI-PMH source '<name>' the repository listed no records; no watermark was stored
+INFO Run outcome for source '<name>': complete (the repository listed no records; …)
+```
+
+By hand, against the same repository:
+
+- `Identify` answers; `ListSets` lists the communities; `ListMetadataFormats` offers `dim`;
+- `ListRecords&metadataPrefix=dim` and `ListIdentifiers&metadataPrefix=oai_dc` both answer
+  `noRecordsMatch`;
+- `GET <dspaceRestUrl>/discover/search/objects?dsoType=ITEM&size=1` reports
+  `totalElements: 247`.
+
+DSpace serves OAI from its own Solr core, filled by `dspace oai import`; when the
+repository's admins never run it (or do not schedule it), OAI is empty while the
+repository is full. That is common, and the source owner learns it only by probing both
+APIs by hand.
+
+What the connector should do:
+
+1. The DSpace profile lists items through REST when told to (`dspaceListing: rest`) or when OAI
+   lists nothing and REST reports items: `discover/search/objects?dsoType=ITEM`, paged and
+   sorted by `lastModified`, at the same pacing and User-Agent, feeding the same per-item REST
+   completion. The watermark is the newest `lastModified`.
+2. Either way, the run outcome says it: "OAI-PMH listed no records while the REST API reports
+   247 items; the repository's OAI index is probably empty (`dspace oai import`)", and the
+   outcome is not `complete`.
+
+Workaround on the consumer side: none. The consumer asked the repository team to run
+`dspace oai import`; its FB111 waits on that or on this line.

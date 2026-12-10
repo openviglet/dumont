@@ -119,6 +119,8 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
+- 📋 **D378** (deps: —) **A DSpace source whose OAI index is empty indexes nothing, though its REST API lists every item** — A repository whose admins never ran the OAI import stays out of search, and the run reports complete with no hint why. → §LIX.1
+
 ## Track D — Adoption & authoring
 
 ## Track V — Document text extraction for downstream processing
