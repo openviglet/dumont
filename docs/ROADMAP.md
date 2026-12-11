@@ -117,8 +117,6 @@ This track has no remaining pending tasks.
 
 ## Track T — Releases and links match what the site describes
 
-## Track U — Academic repositories as sources (DSpace, OAI-PMH)
-
 ## Track D — Adoption & authoring
 
 ## Track V — Document text extraction for downstream processing
