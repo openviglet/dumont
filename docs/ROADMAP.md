@@ -119,7 +119,7 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- 📋 **D378** (deps: —) **A DSpace source whose OAI index is empty indexes nothing, though its REST API lists every item** — A repository whose admins never ran the OAI import stays out of search, and the run reports complete with no hint why. → §LIX.1
+- 📋 **D378** (deps: —) **A DSpace source whose OAI index is empty indexes nothing, though its REST API lists every item** — A DSpace 7+ repository whose OAI core was never filled stays out of search; the run's note (D369) guesses why but cannot tell it from an empty repository. → §LIX.1
 
 ## Track D — Adoption & authoring
 

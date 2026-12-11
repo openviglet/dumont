@@ -206,38 +206,29 @@ a warning before anything is overwritten or removed.
 
 ### LIX.1 The DSpace profile lists through REST when OAI is empty (D378)
 
-An education site's repository (DSpace 9.2, backend at `/server-<name>` rather than
-`/server`) is configured as a catalog source with `oaiPmhProfile: dspace`,
-`oaiPmhBaseUrl` and `dspaceRestUrl`, on the build that ships D314, D315, D369 and D377.
-`indexAll` ends at once:
-
-```
-WARN DumOaiPmhSource: OAI-PMH source '<name>' the repository listed no records; no watermark was stored
-INFO Run outcome for source '<name>': complete (the repository listed no records; …)
-```
-
-By hand, against the same repository:
-
-- `Identify` answers; `ListSets` lists the communities; `ListMetadataFormats` offers `dim`;
-- `ListRecords&metadataPrefix=dim` and `ListIdentifiers&metadataPrefix=oai_dc` both answer
-  `noRecordsMatch`;
-- `GET <dspaceRestUrl>/discover/search/objects?dsoType=ITEM&size=1` reports
-  `totalElements: 247`.
-
-DSpace serves OAI from its own Solr core, filled by `dspace oai import`; when the
-repository's admins never run it (or do not schedule it), OAI is empty while the
-repository is full. That is common, and the source owner learns it only by probing both
-APIs by hand.
+A DSpace 9.2 catalog source (`oaiPmhProfile: dspace`, REST at `/server-<name>`) ends
+`indexAll` at once: OAI-PMH answers `noRecordsMatch` for every prefix, while
+`<dspaceRestUrl>/discover/search/objects?dsoType=ITEM` reports 247 items. DSpace serves
+OAI from a Solr core that only `dspace oai import` fills; the D369 note guesses this,
+but the run cannot tell it from an empty repository, and the owner has no workaround.
 
 What the connector should do:
 
-1. The DSpace profile lists items through REST when told to (`dspaceListing: rest`) or when OAI
-   lists nothing and REST reports items: `discover/search/objects?dsoType=ITEM`, paged and
-   sorted by `lastModified`, at the same pacing and User-Agent, feeding the same per-item REST
-   completion. The watermark is the newest `lastModified`.
-2. Either way, the run outcome says it: "OAI-PMH listed no records while the REST API reports
-   247 items; the repository's OAI index is probably empty (`dspace oai import`)", and the
-   outcome is not `complete`.
+1. `dspaceListing`: `oai`, `rest` or `auto` (default). `auto` lists through REST only on a run
+   with no `from` whose harvest listed nothing while REST reports items; an incremental quiet
+   day never falls back.
+2. Same content id either way: `oai:<repositoryIdentifier>:<handle>`, from `Identify`. With no
+   `oai-identifier` there, REST listing is refused with a note, so filling OAI later never
+   duplicates the index.
+3. `discover/search/objects`, paged, sorted by `lastModified`, scoped to the configured set's
+   collection or community (`scope=`), same pacing and User-Agent. The item's `metadata` feeds
+   the existing `dim` mapping; community and collection come from `owningCollection`.
+4. Watermark: the newest `lastModified`. REST lists no deletions: removals leave by the full
+   run's sweep, as with `deletedRecord=no`.
+5. Outcome: REST listed it, `complete`, noting OAI listed nothing while REST reports N items.
+   Under `oai`, `partial` with that note. A finished REST listing is never `partial`: that
+   would block its sweep.
+6. The key goes through source export and import, the form and the docs page.
 
-Workaround on the consumer side: none. The consumer asked the repository team to run
-`dspace oai import`; its FB111 waits on that or on this line.
+Tests: incremental empty run, id equality across both paths, a REST page failing midway,
+an `Identify` with no `oai-identifier`, a configured set.
