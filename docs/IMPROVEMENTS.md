@@ -206,33 +206,33 @@ a warning before anything is overwritten or removed.
 
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
 
-### LX.2 Structured fields carry facet labels per locale (D380)
+### LX.2 An OAI-PMH or DSpace source overrides its profile's facet titles (D380)
 
-A DSpace source (D314, D378) on a pt_BR SN site provisions `advisors`, `community` and
-its other facets (D340), and the widget titles them "Advisors", "Community": the field
-exts carry no `facetLocales` and no `facetName`, so Turing falls back to the name.
+The first half landed: `DumStructuredField` carries `labels` (validated, sent as
+`facetName`), the DSpace and Dublin Core schemas title every facet in en_US and pt_BR
+(`DumOaiPmhSource.titles`), and a JSON manifest field declares `labels`.
 
-Turing's side exists: `TurSNJobAttributeSpec.facetName` (a `default` key plus one per
-locale) travels in the manifest, and `TurSNFieldProvisioner` writes it as `facetLocales`
-when it creates a field. The gap is Dumont's: `DumStructuredField` has no labels and
-`toAttributeSpec()` sends no `facetName`.
+What is left: an OAI-PMH or DSpace catalog source takes its schema from the profile
+(`DumOaiPmhSource.schema()` answers the static `SCHEMA` or `DumDSpaceProfile.SCHEMA`),
+so a repository whose communities are, say, "Programas" cannot title `community` that
+way, and a site in another language (es_ES) gets the English default.
 
 Expected:
-- `DumStructuredField` carries `labels` (locale to text), sent as `facetName`, for
-  every structured source;
-- the DSpace and Dublin Core profiles ship en_US and pt_BR labels, and a source's JSON
-  manifest can declare or override `labels` per field;
-- a locale key is validated in Dumont (`pt-BR` refused, naming `pt_BR`).
+- `DumCatalogSource` carries `oaiPmhLabels`: field name to locale to title, stored as
+  JSON beside the other `oaiPmh*` settings, accepted by `DumCatalogSourceRequest`, and
+  carried by export and import (`DumCatalogExchangeProcess`);
+- `DumOaiPmhSource` answers a schema with those titles merged over the profile's, per
+  locale: a source's `pt_BR` replaces the profile's `pt_BR` and keeps its `en_US`;
+- a label for a field the profile does not declare, or a bad locale key, refuses the
+  save with the field or key named (`DumStructuredField` already validates keys);
+- the console's OAI-PMH card gets an editor only if the API alone proves too hard to
+  use; the API and import file come first.
 
-Dumont does not ask for `convergeFields`, so labels land when a field is created and an
-operator's label is never overwritten. An existing field stays unlabelled until Turing
-T1469 lets a manifest fill only missing labels; Dumont sends that flag once it exists.
+The same rules as the first half hold: labels land when a field is created, never over
+an operator's, and a change resends the source once (checksum).
 
-`DumJobItemChecksum` hashes `facetName`, so the first run after the change resends every
-document of those sources once; the release note says so.
-
-Tests: provision the DSpace profile on a new pt_BR site and read "Orientação" in the
-widget; a JSON label overrides the profile's; a bad locale key is refused.
+Tests: a source label overrides the profile's in that locale and keeps the others; an
+unknown field is refused; export then import keeps the labels.
 
 ### LX.3 An AEM run started by id goes through the run service (D381)
 

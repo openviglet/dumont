@@ -111,10 +111,19 @@ Daily, weekly and monthly counts are stored in the connector database, so they s
 - `records` is the path to the record array in each response (`results`, `data.listVagas`). Use `$` (the default) when the response is the array itself.
 - `id` is the path to each record's id, relative to the record. A record without an id is skipped.
 - Each field has a `name` (the field in the index) and a `path` (where the value is in the record, defaulting to the name), plus optional `type` (`STRING`, `TEXT`, `INT`, `LONG`, `FLOAT`, `DOUBLE`, `BOOL`, `DATE`, `CURRENCY`), `multiValued`, `facet`, `mandatory` and `role` (`TITLE`, `SUMMARY`, `BODY` for the RAG embedding).
+- A facet field can carry `labels`, its filter title per locale: `"labels": {"en_US": "Company", "pt_BR": "Empresa"}`. Write a locale as `pt` or `pt_BR`; `default` names the title for a locale no other key names. A key written any other way (`pt-BR`) stops the manifest from saving, and the error gives the spelling to use. Without labels, the search shows the field name as the title. See [Facet titles](#facet-titles).
 
 Paths are dotted keys with optional array indexes: `company.display_name`, `locations[0].city`. A key applied to an array reads it from every element, so `skills.name` gives the list of skill names.
 
 The connector never invents values. A record missing a `mandatory` field is not published, and a value that does not fit its type (text in a `DOUBLE` field) is dropped rather than converted.
+
+### Facet titles
+
+Viglet Turing titles a filter with the field's label in the search's language. The connector sends the labels a source declares when its first run creates the field on the SN site. The OAI-PMH and DSpace schemas come with English and Brazilian Portuguese titles for every facet (`subjects` is "Assuntos" on a `pt_BR` site), and a JSON API manifest declares its own with `labels`.
+
+Labels are only written when a field is created. A field that already exists on the site keeps the titles it has, so a title you set in the Viglet Turing console is never overwritten. To give an existing field the connector's titles, set them in the console.
+
+The first run after a field's labels change sends every document of the source again once, because the labels are part of what the connector compares to skip unchanged documents.
 
 ---
 

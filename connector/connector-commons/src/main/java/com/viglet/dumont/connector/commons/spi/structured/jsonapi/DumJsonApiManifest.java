@@ -56,7 +56,8 @@ import com.viglet.turing.commons.se.field.TurSEFieldType;
  *   "id": "id",
  *   "fields": [
  *     { "name": "title", "path": "title", "type": "TEXT", "role": "TITLE", "mandatory": true },
- *     { "name": "company", "path": "company.display_name", "facet": true },
+ *     { "name": "company", "path": "company.display_name", "facet": true,
+ *       "labels": { "en_US": "Company", "pt_BR": "Empresa" } },
  *     { "name": "url", "path": "redirect_url", "mandatory": true }
  *   ]
  * }
@@ -385,9 +386,11 @@ public record DumJsonApiManifest(String name, int version, Request request, Pagi
      * @param facet       whether the field is a facet
      * @param mandatory   whether a record without it is skipped
      * @param role        the field's embedding role
+     * @param labels      the field's facet title per locale (D380), as {@link DumStructuredField}
+     *                    takes them; empty when none is declared
      */
     public record FieldMapping(String name, String path, TurSEFieldType type, boolean multiValued,
-            boolean facet, boolean mandatory, DumEmbeddingRole role) {
+            boolean facet, boolean mandatory, DumEmbeddingRole role, Map<String, String> labels) {
 
         public FieldMapping {
             require(name != null && !name.isBlank(), "a mapped field needs a name");
@@ -395,6 +398,14 @@ public record DumJsonApiManifest(String name, int version, Request request, Pagi
             type = type == null ? TurSEFieldType.STRING : type;
             role = role == null ? DumEmbeddingRole.NONE : role;
             DumJsonPath.compile(path);
+            // The field validates its own labels, so a bad locale key refuses the manifest here.
+            labels = DumStructuredField.builder(name).labels(labels).build().labels();
+        }
+
+        /** A field with no facet labels, as declared before D380. */
+        public FieldMapping(String name, String path, TurSEFieldType type, boolean multiValued,
+                boolean facet, boolean mandatory, DumEmbeddingRole role) {
+            this(name, path, type, multiValued, facet, mandatory, role, Map.of());
         }
 
         static FieldMapping parse(JSONObject json) {
@@ -404,7 +415,7 @@ public record DumJsonApiManifest(String name, int version, Request request, Pagi
                 return new FieldMapping(json.optString("name", null), json.optString("path", null),
                         TurSEFieldType.valueOf(type), json.optBoolean("multiValued", false),
                         json.optBoolean("facet", false), json.optBoolean("mandatory", false),
-                        DumEmbeddingRole.valueOf(role));
+                        DumEmbeddingRole.valueOf(role), labels(json));
             } catch (IllegalArgumentException e) {
                 if (e.getMessage() != null && e.getMessage().startsWith("No enum constant")) {
                     throw new IllegalArgumentException("field '%s' has an unknown type '%s' or role '%s'"
@@ -414,9 +425,27 @@ public record DumJsonApiManifest(String name, int version, Request request, Pagi
             }
         }
 
+        /** The {@code labels} object of a field: locale to title, every value a string. */
+        private static Map<String, String> labels(JSONObject json) {
+            JSONObject object = json.optJSONObject("labels");
+            if (object == null) {
+                require(!json.has("labels"), "field '%s' has labels that are not an object of locale to title"
+                        .formatted(json.optString("name")));
+                return Map.of();
+            }
+            Map<String, String> labels = new LinkedHashMap<>();
+            for (String locale : object.keySet()) {
+                require(object.get(locale) instanceof String,
+                        "field '%s' has a label for '%s' that is not text".formatted(json.optString("name"),
+                                locale));
+                labels.put(locale, object.getString(locale));
+            }
+            return labels;
+        }
+
         DumStructuredField toField() {
             return DumStructuredField.builder(name).type(type).multiValued(multiValued).facet(facet)
-                    .mandatory(mandatory).embeddingRole(role).build();
+                    .mandatory(mandatory).embeddingRole(role).labels(labels).build();
         }
     }
 }

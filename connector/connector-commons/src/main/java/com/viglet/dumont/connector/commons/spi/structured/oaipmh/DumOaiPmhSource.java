@@ -158,24 +158,43 @@ public final class DumOaiPmhSource implements DumStructuredSource {
             .field(DumStructuredField.builder(ABSTRACT).type(TurSEFieldType.TEXT)
                     .description("The first dc:description").build())
             .field(DumStructuredField.builder(AUTHORS).multiValued(true).facet(true)
+                    .labels(titles("Authors", "Autores"))
                     .description("dc:creator").build())
             .field(DumStructuredField.builder(SUBJECTS).multiValued(true).facet(true)
+                    .labels(titles("Subjects", "Assuntos"))
                     .description("dc:subject").build())
             .field(DumStructuredField.builder(DATE).type(TurSEFieldType.DATE)
                     .description("The first dc:date that reads as a date").build())
             .field(DumStructuredField.builder(DATE_TEXT)
                     .description("dc:date as written, when no value reads as a date").build())
             .field(DumStructuredField.builder(TYPE).multiValued(true).facet(true)
+                    .labels(titles("Type", "Tipo"))
                     .description("dc:type").build())
             .field(DumStructuredField.builder(PUBLISHER).multiValued(true).facet(true)
+                    .labels(titles("Publisher", "Editora"))
                     .description("dc:publisher").build())
             .field(DumStructuredField.builder(LANGUAGE).multiValued(true).facet(true)
+                    .labels(titles("Language", "Idioma"))
                     .description("dc:language").build())
             .field(DumStructuredField.builder(URL)
                     .description("The dc:identifier that is an http(s) URL, handle or DOI first").build())
             .field(DumStructuredField.builder(RELATIONS).multiValued(true)
                     .description("dc:relation").build())
             .build();
+
+    /**
+     * A facet's title in the languages the OAI-PMH and DSpace schemas ship (roadmap
+     * <strong>D380</strong>): English and Brazilian Portuguese, with English for a locale neither
+     * names. Viglet Turing writes them as the field's facet labels when it creates the field, so a
+     * site shows "Assuntos" rather than the field name.
+     */
+    static Map<String, String> titles(String english, String portuguese) {
+        Map<String, String> titles = new LinkedHashMap<>();
+        titles.put(DumStructuredField.DEFAULT_LABEL, english);
+        titles.put("en_US", english);
+        titles.put("pt_BR", portuguese);
+        return titles;
+    }
 
     /** The most same-host URLs one record's full text is looked for at. */
     static final int MAX_FULL_TEXT_PROBES = 3;

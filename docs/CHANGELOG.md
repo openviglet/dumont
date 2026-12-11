@@ -835,6 +835,7 @@
 - **D369** — An OAI-PMH harvest from the start that lists no record now completes with a run note naming the usual cause and stores no watermark, so the next run lists everything.
 - **D377** — A complete structured run that lists nothing after a run with documents finishes standalone with a note, so a briefly empty source no longer sweeps its index.
 - **D378** — A DSpace source whose OAI index was never filled lists its items through REST under OAI's own ids (auto, the default), ends partial under oai, or always lists through REST under rest.
+- **D380 (labels in fields, profiles, manifests)** — Structured fields carry facet labels per locale, sent as facetName; the DSpace and Dublin Core facets ship en_US and pt_BR titles, and JSON manifest fields declare labels.
 
 ## Track V — Document text extraction for downstream processing
 

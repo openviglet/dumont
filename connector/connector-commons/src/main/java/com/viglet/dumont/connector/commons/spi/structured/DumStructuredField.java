@@ -16,6 +16,12 @@
 
 package com.viglet.dumont.connector.commons.spi.structured;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Pattern;
+
 import com.viglet.turing.client.sn.job.TurSNJobAttributeSpec;
 import com.viglet.turing.commons.se.field.TurSEFieldType;
 
@@ -40,17 +46,28 @@ import com.viglet.turing.commons.se.field.TurSEFieldType;
  * @param searchWeight  how much a match in this field counts in search, 1 to 100 as in the
  *                      Turing console, or {@code null} for Turing's default of 1 (roadmap
  *                      <strong>D140</strong>, sent in the site manifest since Turing T1082)
+ * @param labels        the field's facet title per locale ({@code pt_BR} to {@code Orientação}),
+ *                      plus an optional {@code default} for a locale none names (roadmap
+ *                      <strong>D380</strong>); sent as the attribute spec's {@code facetName}, which
+ *                      Viglet Turing writes as the field's facet labels when it creates the field.
+ *                      Empty, never {@code null}, when none is declared
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
  */
 public record DumStructuredField(String name, TurSEFieldType type, boolean multiValued,
         boolean facet, boolean mandatory, String description, DumEmbeddingRole embeddingRole,
-        Integer searchWeight) {
+        Integer searchWeight, Map<String, String> labels) {
 
     /** The lowest and highest search weight Turing accepts. */
     public static final int MIN_SEARCH_WEIGHT = 1;
     public static final int MAX_SEARCH_WEIGHT = 100;
+
+    /** The {@code labels} key for the title of a locale no other key names, as Turing reads it. */
+    public static final String DEFAULT_LABEL = "default";
+
+    /** A locale as Turing's {@code LocaleUtils.toLocale} reads it: {@code pt}, {@code pt_BR}. */
+    private static final Pattern LOCALE = Pattern.compile("[a-z]{2,3}(_[A-Z]{2})?");
 
     public DumStructuredField {
         if (name == null || name.isBlank()) {
@@ -66,12 +83,60 @@ public record DumStructuredField(String name, TurSEFieldType type, boolean multi
             throw new IllegalArgumentException("Structured field '%s' search weight must be %d to %d, not %d"
                     .formatted(name, MIN_SEARCH_WEIGHT, MAX_SEARCH_WEIGHT, searchWeight));
         }
+        labels = checkedLabels(name, labels);
+    }
+
+    /** A field with no facet labels, as declared before D380. */
+    public DumStructuredField(String name, TurSEFieldType type, boolean multiValued, boolean facet,
+            boolean mandatory, String description, DumEmbeddingRole embeddingRole,
+            Integer searchWeight) {
+        this(name, type, multiValued, facet, mandatory, description, embeddingRole, searchWeight,
+                Map.of());
     }
 
     /** A field at Turing's default search weight, as declared before D140. */
     public DumStructuredField(String name, TurSEFieldType type, boolean multiValued, boolean facet,
             boolean mandatory, String description, DumEmbeddingRole embeddingRole) {
-        this(name, type, multiValued, facet, mandatory, description, embeddingRole, null);
+        this(name, type, multiValued, facet, mandatory, description, embeddingRole, null, Map.of());
+    }
+
+    /**
+     * The labels as declared, in order, refusing a key Turing would not read as a locale: a
+     * {@code pt-BR} reaches Turing's {@code LocaleUtils.toLocale} and fails the whole manifest, so it
+     * is refused here, naming the spelling that works.
+     */
+    private static Map<String, String> checkedLabels(String name, Map<String, String> labels) {
+        if (labels == null || labels.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> checked = new LinkedHashMap<>();
+        labels.forEach((locale, label) -> {
+            String key = locale == null ? "" : locale.trim();
+            if (!DEFAULT_LABEL.equals(key) && !LOCALE.matcher(key).matches()) {
+                throw new IllegalArgumentException(
+                        "Structured field '%s' has a label for '%s', which is not a locale: write it as %s"
+                                .formatted(name, locale, suggestedLocale(key)));
+            }
+            if (label == null || label.isBlank()) {
+                throw new IllegalArgumentException(
+                        "Structured field '%s' has a blank label for '%s'".formatted(name, key));
+            }
+            checked.put(key, label.trim());
+        });
+        return Collections.unmodifiableMap(checked);
+    }
+
+    /** {@code pt-BR} or {@code pt-br} as {@code pt_BR}; anything else as the two forms that work. */
+    private static String suggestedLocale(String key) {
+        String[] parts = key.split("[-_]");
+        if (parts.length == 2 && parts[0].length() >= 2 && parts[1].length() == 2) {
+            String suggestion = parts[0].toLowerCase(Locale.ROOT) + "_"
+                    + parts[1].toUpperCase(Locale.ROOT);
+            if (LOCALE.matcher(suggestion).matches()) {
+                return "'" + suggestion + "'";
+            }
+        }
+        return "a language ('pt') or a language and country ('pt_BR'), or 'default'";
     }
 
     /** A single-valued, non-facet, optional {@link TurSEFieldType#STRING} field. */
@@ -121,6 +186,7 @@ public record DumStructuredField(String name, TurSEFieldType type, boolean multi
                 .mandatory(mandatory)
                 .description(description)
                 .searchWeight(searchWeight == null ? null : searchWeight.floatValue())
+                .facetName(labels.isEmpty() ? null : new LinkedHashMap<>(labels))
                 .build();
     }
 
@@ -133,6 +199,7 @@ public record DumStructuredField(String name, TurSEFieldType type, boolean multi
         private String description;
         private DumEmbeddingRole embeddingRole = DumEmbeddingRole.NONE;
         private Integer searchWeight;
+        private final Map<String, String> labels = new LinkedHashMap<>();
 
         private Builder(String name) {
             this.name = name;
@@ -177,9 +244,26 @@ public record DumStructuredField(String name, TurSEFieldType type, boolean multi
             return this;
         }
 
+        /**
+         * The field's facet title in one locale (D380), e.g. {@code label("pt_BR", "Orientação")};
+         * {@link DumStructuredField#DEFAULT_LABEL} names the title for a locale none other names.
+         */
+        public Builder label(String locale, String label) {
+            this.labels.put(locale, label);
+            return this;
+        }
+
+        /** Several labels at once; each replaces the one already declared for its locale. */
+        public Builder labels(Map<String, String> labels) {
+            if (labels != null) {
+                this.labels.putAll(labels);
+            }
+            return this;
+        }
+
         public DumStructuredField build() {
             return new DumStructuredField(name, type, multiValued, facet, mandatory, description,
-                    embeddingRole, searchWeight);
+                    embeddingRole, searchWeight, labels);
         }
     }
 }
