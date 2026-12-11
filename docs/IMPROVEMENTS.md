@@ -203,3 +203,31 @@ a warning before anything is overwritten or removed.
 ## LVIII Releases and links match what the site describes
 
 ## LIX Academic repositories as sources (DSpace, OAI-PMH)
+
+## LX Academic repositories as sources (DSpace, OAI-PMH)
+
+### LX.1 A run reports its state (D{id}) (D379)
+
+An education site drives a catalog source (the DSpace profile, D314, listing through
+REST under D378) from a script: `PUT /api/v2/catalog/source/{id}` then `GET
+/api/v2/catalog/source/{id}/indexAll`, which answers at once. The script then has to
+know when the run is over, to check the index (count, duplicates, withdrawn items gone).
+
+Nothing tells it. `indexAll` returns no run id; no endpoint reports a source's run as
+queued, running or finished, with its counts; `GET
+/api/v2/connector/monitoring/indexing/ coverage/{source}` answers `[]` for this source
+after a run ended; `ConnectorApi` keeps `RunStart.ALREADY_RUNNING` internally but only
+surfaces it when a second run is refused.
+
+The workaround polls the Turing site's document count every 20 s and calls the run done
+after three equal counts (the consumer's `tools/dumont/fontes.py`). It is wrong: with
+about five seconds per item and payloads sent in batches of 50, the count sits still for
+minutes mid-run, and the script stopped at 50 of 247 items, reporting success. It now
+waits much longer, which costs every short delta run the same wait.
+
+Expected: `indexAll` (and the other run starters) answer with a run id, and `GET
+/api/v2/connector/run/{source}` (or by id) returns state (queued, running, finished,
+aborted), started and ended times, items seen, sent, skipped (with reasons, such as the
+missing-title skips) and removed. The console's run view can read the same record. A
+test: start a run, poll until finished, and the counts match the items the fixture
+lists.

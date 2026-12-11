@@ -125,6 +125,10 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
+## Track U — Academic repositories as sources (DSpace, OAI-PMH)
+
+- 📋 **D379** (deps: —) **A script that starts a source's run cannot tell when it ends: no API reports a run's state or counts** — Scripts guess from the index count and call a half-done harvest finished, so checks run on partial data. → §LX.1
+
 ## Done when — D351
 
 - **Evidence and boundary are verified** Re-read the cited source and rendered routes,
