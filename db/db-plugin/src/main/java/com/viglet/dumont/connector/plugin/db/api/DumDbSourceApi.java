@@ -20,6 +20,7 @@ package com.viglet.dumont.connector.plugin.db.api;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -39,6 +40,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import com.viglet.dumont.connector.commons.DumSourceNames;
@@ -180,9 +183,12 @@ public class DumDbSourceApi {
 
     @GetMapping("/{id}/indexAll")
     @Operation(summary = "Index all content from a DB Source")
-    public ResponseEntity<Object> sourceIndexAll(@PathVariable String id) {
-        dumDbPluginProcess.indexAllByIdAsync(id);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, String>> sourceIndexAll(@PathVariable String id) {
+        return dumDbPluginProcess.indexAllById(id)
+                .map(start -> ResponseEntity
+                        .status(start == RunStart.ALREADY_RUNNING ? HttpStatus.CONFLICT : HttpStatus.OK)
+                        .body(DumConnectorRunStarter.statusBody(start)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/export")

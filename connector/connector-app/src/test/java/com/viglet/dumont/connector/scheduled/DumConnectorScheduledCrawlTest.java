@@ -34,6 +34,7 @@ import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsMo
 import com.viglet.dumont.connector.plugin.DumConnectorPluginRegistry;
 import com.viglet.dumont.connector.service.DumConnectorConfigVarService;
 import com.viglet.dumont.connector.service.DumConnectorIndexingService;
+import com.viglet.dumont.connector.service.DumConnectorRunLauncher;
 import com.viglet.dumont.connector.service.DumConnectorRunService;
 
 /** A scheduled crawl starts each named source under its run lock (D128), each one isolated (D129). */
@@ -56,7 +57,7 @@ class DumConnectorScheduledCrawlTest {
     @BeforeEach
     void setUp() {
         tasks = new DumConnectorScheduledTasks(pluginRegistry, configVarService,
-                new DumConnectorRunService(indexingService));
+                new DumConnectorRunService(indexingService, new DumConnectorRunLauncher()));
         when(configVarService.hasNotFirstTime()).thenReturn(false);
     }
 

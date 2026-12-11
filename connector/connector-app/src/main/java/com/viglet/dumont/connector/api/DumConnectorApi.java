@@ -33,15 +33,17 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.viglet.dumont.connector.commons.plugin.DumConnectorPlugin;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.DumConnectorPluginRegistry;
+import com.viglet.dumont.connector.domain.DumConnectorRunState;
 import com.viglet.dumont.connector.domain.DumConnectorValidateDifference;
 import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingModel;
+import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsModel;
 import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsModel.OperationType;
 import com.viglet.dumont.connector.scheduled.DumConnectorContentAuditTask;
 import com.viglet.dumont.connector.service.DumConnectorIndexAllByTabService;
 import com.viglet.dumont.connector.service.DumConnectorIndexingService;
 import com.viglet.dumont.connector.service.DumConnectorRunService;
-import com.viglet.dumont.connector.service.DumConnectorRunService.RunStart;
 import com.viglet.dumont.connector.service.DumConnectorSolrService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -139,6 +141,31 @@ public class DumConnectorApi {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(statusAlreadyRunning());
         }
         return ResponseEntity.ok(statusSent());
+    }
+
+    /**
+     * Where a source's whole-source run stands (D379): {@code running} with its start while a run
+     * holds the source, else {@code idle}, and the last finished run's stats row either way. What a
+     * caller that started a run polls until it ends. 404 for a source no plugin manages.
+     */
+    @GetMapping("run/{name}")
+    public ResponseEntity<DumConnectorRunState> runState(@PathVariable String name) {
+        Optional<DumConnectorPlugin> owner = pluginRegistry.findBySource(name);
+        if (owner.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        String provider = owner.get().getProviderName();
+        boolean running = indexingService.isProcessing(name);
+        Optional<DumConnectorIndexingService.PendingStats> current = running
+                ? indexingService.pendingRun(name, provider)
+                : Optional.empty();
+        DumConnectorIndexingStatsModel lastRun = indexingService
+                .getStatsBySourceAndProvider(name, provider).stream().findFirst().orElse(null);
+        return ResponseEntity.ok(new DumConnectorRunState(name,
+                running ? DumConnectorRunState.RUNNING : DumConnectorRunState.IDLE,
+                current.map(DumConnectorIndexingService.PendingStats::startTime).orElse(null),
+                current.map(DumConnectorIndexingService.PendingStats::operationType).orElse(null),
+                lastRun));
     }
 
     @GetMapping("index/{name}/all")

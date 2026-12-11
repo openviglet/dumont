@@ -38,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.commons.exchange.DumSourceReplacePlan;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.assets.DumAssetsPluginProcess;
 import com.viglet.dumont.connector.plugin.assets.api.dto.DumAssetsSourceRequest;
 import com.viglet.dumont.connector.plugin.assets.export.DumAssetsExchangeProcess;
@@ -186,8 +187,18 @@ class DumAssetsSourceApiTest {
 
     @Test
     void indexAllDelegates() {
+        when(pluginProcess.indexAllById("a")).thenReturn(Optional.of(RunStart.STARTED));
         assertThat(api.indexAll("a").getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(pluginProcess).indexAllByIdAsync("a");
+        verify(pluginProcess).indexAllById("a");
+    }
+
+    @Test
+    void indexAllAnswersConflictWhileARunHoldsTheSourceAndNotFoundForAnUnknownId() {
+        when(pluginProcess.indexAllById("busy")).thenReturn(Optional.of(RunStart.ALREADY_RUNNING));
+        when(pluginProcess.indexAllById("ghost")).thenReturn(Optional.empty());
+
+        assertThat(api.indexAll("busy").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(api.indexAll("ghost").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test

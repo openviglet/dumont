@@ -24,11 +24,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.viglet.dumont.connector.commons.plugin.DumConnectorPlugin;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsModel.OperationType;
 import com.viglet.dumont.connector.plugin.DumConnectorPluginRegistry;
 import com.viglet.dumont.connector.service.DumConnectorConfigVarService;
 import com.viglet.dumont.connector.service.DumConnectorRunService;
-import com.viglet.dumont.connector.service.DumConnectorRunService.RunStart;
 
 import lombok.extern.slf4j.Slf4j;
 

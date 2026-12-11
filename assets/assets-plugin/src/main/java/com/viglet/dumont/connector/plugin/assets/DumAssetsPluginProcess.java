@@ -16,18 +16,21 @@
 
 package com.viglet.dumont.connector.plugin.assets;
 
-import org.springframework.scheduling.annotation.Async;
+import java.util.Optional;
+
 import org.springframework.stereotype.Component;
 
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.assets.persistence.repository.DumAssetsSourceRepository;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Off-thread entry point for the Assets connector's {@code /{id}/indexAll} API. The full import runs
- * through the structured-source SPI ({@link DumAssetsPlugin#indexAll(String)}); this only resolves
- * the source by its persistence id and dispatches the run asynchronously so the request returns at
- * once (roadmap <strong>D22</strong>).
+ * Entry point for the Assets connector's {@code /{id}/indexAll} API. The full import runs
+ * through the structured-source SPI ({@link DumAssetsPlugin#indexAll(String)}); this resolves the
+ * source by its persistence id and starts the run through the connector's run service (D379), so
+ * it takes the source's run lock and leaves a stats row, while the request returns at once (roadmap <strong>D22</strong>).
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
@@ -38,17 +41,25 @@ public class DumAssetsPluginProcess {
 
     private final DumAssetsSourceRepository repository;
     private final DumAssetsPlugin plugin;
+    private final DumConnectorRunStarter runStarter;
 
-    public DumAssetsPluginProcess(DumAssetsSourceRepository repository, DumAssetsPlugin plugin) {
+    public DumAssetsPluginProcess(DumAssetsSourceRepository repository, DumAssetsPlugin plugin,
+            DumConnectorRunStarter runStarter) {
         this.repository = repository;
         this.plugin = plugin;
+        this.runStarter = runStarter;
     }
 
-    @Async
-    public void indexAllByIdAsync(String sourceId) {
-        repository.findById(sourceId).ifPresentOrElse(source -> {
-            log.info("Starting assets import for source: {}", source.getName());
-            plugin.indexAll(source.getName());
-        }, () -> log.error("Assets source id '{}' not found", sourceId));
+    /**
+     * Starts a run of the source with this persistence id, in the background.
+     *
+     * @return empty when no source has the id; otherwise whether the run began or one already
+     *         holds the source
+     */
+    public Optional<RunStart> indexAllById(String sourceId) {
+        return repository.findById(sourceId).map(source -> {
+            log.info("Starting Assets import for source: {}", source.getName());
+            return runStarter.startIndexAllInBackground(plugin, source.getName());
+        });
     }
 }

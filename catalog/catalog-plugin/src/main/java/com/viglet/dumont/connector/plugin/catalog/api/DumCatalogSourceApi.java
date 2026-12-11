@@ -18,6 +18,7 @@ package com.viglet.dumont.connector.plugin.catalog.api;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,8 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityCriteria;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityReport;
 import com.viglet.dumont.connector.plugin.catalog.DumCatalogIndexer;
@@ -183,9 +186,12 @@ public class DumCatalogSourceApi {
 
     @GetMapping("/{id}/indexAll")
     @Operation(summary = "Index all records from a Catalog Source")
-    public ResponseEntity<Object> sourceIndexAll(@PathVariable String id) {
-        indexer.indexAllByIdAsync(id);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, String>> sourceIndexAll(@PathVariable String id) {
+        return indexer.indexAllById(id)
+                .map(start -> ResponseEntity
+                        .status(start == RunStart.ALREADY_RUNNING ? HttpStatus.CONFLICT : HttpStatus.OK)
+                        .body(DumConnectorRunStarter.statusBody(start)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/{id}/parity")

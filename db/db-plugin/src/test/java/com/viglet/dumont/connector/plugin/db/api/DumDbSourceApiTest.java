@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.db.DumDbPluginProcess;
 import com.viglet.dumont.connector.plugin.db.api.dto.DumDbSourceRequest;
 import com.viglet.dumont.connector.plugin.db.export.DumDbExchangeProcess;
@@ -151,9 +153,20 @@ class DumDbSourceApiTest {
 
     @Test
     void indexAllDelegatesToPluginProcess() {
-        ResponseEntity<Object> response = api.sourceIndexAll("a");
+        when(pluginProcess.indexAllById("a")).thenReturn(Optional.of(RunStart.STARTED));
+        ResponseEntity<Map<String, String>> response = api.sourceIndexAll("a");
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(pluginProcess).indexAllByIdAsync("a");
+        assertThat(response.getBody()).containsEntry("status", "sent");
+        verify(pluginProcess).indexAllById("a");
+    }
+
+    @Test
+    void indexAllAnswersConflictWhileARunHoldsTheSourceAndNotFoundForAnUnknownId() {
+        when(pluginProcess.indexAllById("busy")).thenReturn(Optional.of(RunStart.ALREADY_RUNNING));
+        when(pluginProcess.indexAllById("ghost")).thenReturn(Optional.empty());
+
+        assertThat(api.sourceIndexAll("busy").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(api.sourceIndexAll("ghost").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test

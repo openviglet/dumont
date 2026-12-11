@@ -2,6 +2,7 @@ package com.viglet.dumont.connector.plugin.assets.api;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import com.viglet.dumont.connector.commons.DumSourceNames;
@@ -116,8 +119,12 @@ public class DumAssetsSourceApi {
     }
 
     @GetMapping("/{id}/indexAll") @Operation(summary = "Index all files from an Assets Source")
-    public ResponseEntity<Object> indexAll(@PathVariable String id) {
-        pluginProcess.indexAllByIdAsync(id); return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, String>> indexAll(@PathVariable String id) {
+        return pluginProcess.indexAllById(id)
+                .map(start -> ResponseEntity
+                        .status(start == RunStart.ALREADY_RUNNING ? HttpStatus.CONFLICT : HttpStatus.OK)
+                        .body(DumConnectorRunStarter.statusBody(start)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/export") @Operation(summary = "Export all Assets Sources")

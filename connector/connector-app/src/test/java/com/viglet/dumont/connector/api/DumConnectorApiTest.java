@@ -24,6 +24,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,12 +38,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.viglet.dumont.connector.commons.plugin.DumConnectorPlugin;
+import com.viglet.dumont.connector.domain.DumConnectorRunState;
 import com.viglet.dumont.connector.domain.DumConnectorValidateDifference;
 import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingModel;
+import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsModel;
+import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsModel.OperationType;
 import com.viglet.dumont.connector.plugin.DumConnectorPluginRegistry;
 import com.viglet.dumont.connector.scheduled.DumConnectorContentAuditTask;
 import com.viglet.dumont.connector.service.DumConnectorIndexAllByTabService;
 import com.viglet.dumont.connector.service.DumConnectorIndexingService;
+import com.viglet.dumont.connector.service.DumConnectorRunLauncher;
 import com.viglet.dumont.connector.service.DumConnectorRunService;
 import com.viglet.dumont.connector.service.DumConnectorSolrService;
 
@@ -67,7 +72,54 @@ class DumConnectorApiTest {
     @BeforeEach
     void setUp() {
         api = new DumConnectorApi(indexingService, dumConnectorSolr, pluginRegistry, auditTask,
-                indexAllByTabService, new DumConnectorRunService(indexingService));
+                indexAllByTabService,
+                new DumConnectorRunService(indexingService, new DumConnectorRunLauncher()));
+    }
+
+    /** D379: a source with a run in progress reads running, with the start its run tracked. */
+    @Test
+    void runStateReadsRunningWithTheCurrentStartAndTheLastFinishedRun() {
+        Instant started = Instant.parse("2026-12-11T10:00:00Z");
+        DumConnectorIndexingStatsModel last = DumConnectorIndexingStatsModel.builder()
+                .source("name").documentCount(247).build();
+        when(pluginRegistry.findBySource("name")).thenReturn(Optional.of(plugin));
+        when(plugin.getProviderName()).thenReturn("turing");
+        when(indexingService.isProcessing("name")).thenReturn(true);
+        when(indexingService.pendingRun("name", "turing")).thenReturn(Optional.of(
+                new DumConnectorIndexingService.PendingStats(started, OperationType.INDEX_ALL)));
+        when(indexingService.getStatsBySourceAndProvider("name", "turing")).thenReturn(List.of(last));
+
+        DumConnectorRunState state = api.runState("name").getBody();
+
+        assertThat(state).isNotNull();
+        assertThat(state.state()).isEqualTo(DumConnectorRunState.RUNNING);
+        assertThat(state.startedAt()).isEqualTo(started);
+        assertThat(state.operation()).isEqualTo(OperationType.INDEX_ALL);
+        assertThat(state.lastRun()).isSameAs(last);
+    }
+
+    /** D379: once the lock is released the source is idle, whatever start was left behind. */
+    @Test
+    void runStateReadsIdleWithNoCurrentStartAndNoRunYet() {
+        when(pluginRegistry.findBySource("name")).thenReturn(Optional.of(plugin));
+        when(plugin.getProviderName()).thenReturn("turing");
+        when(indexingService.isProcessing("name")).thenReturn(false);
+        when(indexingService.getStatsBySourceAndProvider("name", "turing")).thenReturn(List.of());
+
+        DumConnectorRunState state = api.runState("name").getBody();
+
+        assertThat(state).isNotNull();
+        assertThat(state.state()).isEqualTo(DumConnectorRunState.IDLE);
+        assertThat(state.startedAt()).isNull();
+        assertThat(state.operation()).isNull();
+        assertThat(state.lastRun()).isNull();
+        verify(indexingService, never()).pendingRun(any(), any());
+    }
+
+    @Test
+    void runStateOfAnUnownedSourceAnswersNotFound() {
+        when(pluginRegistry.findBySource("ghost")).thenReturn(Optional.empty());
+        assertThat(api.runState("ghost").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test

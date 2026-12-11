@@ -18,29 +18,55 @@ package com.viglet.dumont.connector.service;
 import org.springframework.stereotype.Service;
 
 import com.viglet.dumont.connector.commons.plugin.DumConnectorPlugin;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
 import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsModel.OperationType;
 
-/**
- * The one way a whole-source run starts, for the API and the scheduler alike (D124, D128): take
- * the source's run lock, track the start, and hand the run to its plugin. The lock is released by
- * {@code finishIndexing} when the run ends; a start that throws before the plugin hands the run off
- * releases it here, so a failed start never strands the source.
- */
-@Service
-public class DumConnectorRunService {
+import lombok.extern.slf4j.Slf4j;
 
-    /** How a start request ended. */
-    public enum RunStart {
-        STARTED, ALREADY_RUNNING
-    }
+/**
+ * The one way a whole-source run starts, for the API, the scheduler and every plugin's own source
+ * API alike (D124, D128, D379): take the source's run lock, track the start, and hand the run to its
+ * plugin. The lock is released by {@code finishIndexing} when the run ends; a start that throws
+ * before the plugin hands the run off releases it here, so a failed start never strands the source.
+ */
+@Slf4j
+@Service
+public class DumConnectorRunService implements DumConnectorRunStarter {
 
     private final DumConnectorIndexingService indexingService;
+    private final DumConnectorRunLauncher launcher;
 
-    public DumConnectorRunService(DumConnectorIndexingService indexingService) {
+    public DumConnectorRunService(DumConnectorIndexingService indexingService,
+            DumConnectorRunLauncher launcher) {
         this.indexingService = indexingService;
+        this.launcher = launcher;
     }
 
+    /** Starts a run and runs it in the caller's thread. */
     public RunStart start(DumConnectorPlugin plugin, String source, OperationType operation) {
+        return begin(plugin, source, operation, () -> plugin.indexAll(source));
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * A run that throws on the background thread releases the lock there, for the same reason a
+     * start that throws does: nothing else would.
+     */
+    @Override
+    public RunStart startIndexAllInBackground(DumConnectorPlugin plugin, String source) {
+        return begin(plugin, source, OperationType.INDEX_ALL, () -> launcher.launch(() -> {
+            try {
+                plugin.indexAll(source);
+            } catch (RuntimeException e) {
+                log.error("Run of source '{}' failed: {}", source, e.getMessage(), e);
+                indexingService.finishProcessing(source);
+            }
+        }));
+    }
+
+    private RunStart begin(DumConnectorPlugin plugin, String source, OperationType operation,
+            Runnable run) {
         if (!indexingService.tryStartProcessing(source)) {
             return RunStart.ALREADY_RUNNING;
         }
@@ -51,7 +77,7 @@ public class DumConnectorRunService {
                 plugin.resetState(source);
             }
             indexingService.trackIndexingStart(source, plugin.getProviderName(), operation);
-            plugin.indexAll(source);
+            run.run();
         } catch (RuntimeException e) {
             indexingService.finishProcessing(source);
             throw e;

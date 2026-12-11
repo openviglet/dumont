@@ -76,6 +76,47 @@ Deletes the existing index and reindexes all content from the source.
 
 ---
 
+### Run State
+
+```
+GET /api/v2/connector/run/{name}
+```
+
+Tells you whether a source is running now, and how its last finished run ended. A full run returns as soon as it starts, so a script that starts one polls this until `state` reads `idle`, instead of watching the index's document count, which can sit still for minutes while a run is still sending.
+
+| Parameter | Location | Description |
+|---|---|---|
+| `name` | Path | Source name |
+
+**Response:**
+
+```json
+{
+  "source": "repository",
+  "state": "running",
+  "startedAt": "2026-12-11T10:00:00Z",
+  "operation": "INDEX_ALL",
+  "lastRun": {
+    "startTime": "2026-12-10T10:00:00Z",
+    "endTime": "2026-12-10T10:21:40Z",
+    "documentCount": 247,
+    "partial": false,
+    "notes": [],
+    "warnings": []
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `state` | `running` while a run holds the source, else `idle`. |
+| `startedAt`, `operation` | The current run's start and kind (`INDEX_ALL`, `REINDEX_ALL`). `null` when idle. |
+| `lastRun` | The most recent finished run, as [Indexing Statistics](#indexing-statistics) lists it: `partial` is `true` for a run that stopped before reaching everything, and `notes` says why. `null` before the first run. |
+
+`404` when no connector plugin manages a source with this name. Every full run is counted here: one started from this API, from the scheduler, or from a connector's own `/{id}/indexAll` (Catalog, Database, Assets).
+
+---
+
 ### Clear Indexing State
 
 ```
@@ -421,7 +462,7 @@ GET /api/v2/connector/monitoring/indexing/stats
 GET /api/v2/connector/monitoring/indexing/stats/{source}
 ```
 
-Returns indexing operation statistics (start time, document count, duration, throughput). Returns `404` if no stats found.
+Returns the finished runs, newest first (start and end time, document count, throughput, whether the run was partial, its notes and warnings), at most 50. A source with no finished run answers an empty list.
 
 ---
 

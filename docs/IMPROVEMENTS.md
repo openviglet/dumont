@@ -206,36 +206,6 @@ a warning before anything is overwritten or removed.
 
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
 
-### LX.1 Every run start goes through the run service and reports its state (D379)
-
-A script starts a catalog source (DSpace profile, D314, D378) with `GET
-/api/v2/catalog/source/{id}/indexAll`, which answers at once, then must know when the
-run is over.
-
-Finished runs are already reported: `GET /api/v2/connector/monitoring/indexing/stats/
-{source}` returns start, end, document count, `partial`, notes and warnings. It answered
-empty here because the run never reached `DumConnectorRunService`. Each plugin's own
-`/{id}/indexAll` calls `plugin.indexAll` directly: catalog (`DumCatalogIndexer`), AEM,
-DB and Assets alike. So that start takes no run lock (a second call runs the source
-twice, what D124 and D128 closed for `index/{name}/all`) and no `trackIndexingStart`, so
-`completeIndexingStats` writes no row. And no endpoint reads `isProcessing`, so a run in
-progress looks like no run at all.
-
-Polling the site's document count instead stopped at 50 of 247: batches of 50 keep it
-still for minutes.
-
-Expected:
-- every plugin's `/{id}/indexAll` (and reindex where it exists) starts through
-  `DumConnectorRunService`: 409 with the `already running` body while a run holds the
-  source, 200 with the shared `status` body otherwise (today's empty body becomes one,
-  which no caller can have depended on);
-- `GET /api/v2/connector/run/{source}`: `running` or `idle`, the current run's start,
-  and the last finished stats row, counts only where the loop already keeps them.
-
-Tests: a second start while one runs answers 409 for each plugin API; a run started
-through the catalog API leaves a stats row; the run endpoint reads `running`, then
-`idle` with the row the fixture's item count matches.
-
 ### LX.2 Structured fields carry facet labels per locale (D380)
 
 A DSpace source (D314, D378) on a pt_BR SN site provisions `advisors`, `community` and
@@ -263,3 +233,32 @@ document of those sources once; the release note says so.
 
 Tests: provision the DSpace profile on a new pt_BR site and read "Orientação" in the
 widget; a JSON label overrides the profile's; a bad locale key is refused.
+
+### LX.3 An AEM run started by id goes through the run service (D381)
+
+D379 routed the Catalog, Database and Assets `/{id}/indexAll` through
+`DumConnectorRunService`. AEM's could not follow in the same change, because it runs a
+different path: `DumAemSourceApi.sourceIndexAll` calls
+`DumAemPluginProcess.indexAllByIdAsync`, which builds a legacy `IndexingCommand` and
+runs it through `IndexingExecutor.executeExclusive`. That executor keeps its own lock
+(`runningSources`), not the connector's, and D344's `recordFullRun` hangs off its
+answer. `index/{name}/all` for the same source runs `DumAemPlugin.indexAll`, the
+structured path, under the connector's lock.
+
+So for an AEM source:
+- a start by id and a start by name do not see each other's lock, so both can run at
+  once;
+- a run started by id tracks no start, so `stats/{source}` and `run/{source}` never show
+  it;
+- a start the executor skips as already running still answers `200`, with an empty body.
+
+Expected: decide which of the two AEM paths is the full run. If the structured path is
+(the console and the scheduler already use it), `/{id}/indexAll` resolves the source and
+calls `DumConnectorRunStarter.startIndexAllInBackground` like the other connectors, and
+`recordFullRun` moves to where that path ends a complete run. If the legacy path must
+stay, `executeExclusive` takes the connector's lock and tracks the start instead of its
+own set. Either way the answer is `{"status": "sent"}`, `409` and `404` as for the
+others.
+
+Tests: a start by id while a start by name runs answers `409`; a run by id leaves a
+stats row; a full run by id still counts toward the once pattern's `onceTimes` (D344).

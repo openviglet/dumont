@@ -83,6 +83,11 @@ public class DumConnectorIndexingService {
                 return processingSources.contains(source);
         }
 
+        /** The start of a source's tracked run that has not finished yet, if one is open (D379). */
+        public Optional<PendingStats> pendingRun(String source, String provider) {
+                return Optional.ofNullable(pendingStatsMap.get(source + "|" + provider));
+        }
+
         public void trackIndexingStart(String source, String provider,
                         OperationType operationType) {
                 String key = source + "|" + provider;

@@ -36,6 +36,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityCriteria;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityReport;
 import com.viglet.dumont.connector.plugin.catalog.DumCatalogIndexer;
@@ -225,8 +226,20 @@ class DumCatalogSourceApiTest {
         req.setName("New");
         assertThat(api.catalogSourceAdd(req).getName()).isEqualTo("New");
 
+        when(indexer.indexAllById("a")).thenReturn(Optional.of(RunStart.STARTED));
         assertThat(api.sourceIndexAll("a").getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(indexer).indexAllByIdAsync("a");
+        verify(indexer).indexAllById("a");
+    }
+
+    @Test
+    void indexAllAnswersConflictWhileARunHoldsTheSourceAndNotFoundForAnUnknownId() {
+        when(indexer.indexAllById("busy")).thenReturn(Optional.of(RunStart.ALREADY_RUNNING));
+        when(indexer.indexAllById("ghost")).thenReturn(Optional.empty());
+
+        var busy = api.sourceIndexAll("busy");
+        assertThat(busy.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(busy.getBody()).containsEntry("status", "already running");
+        assertThat(api.sourceIndexAll("ghost").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test

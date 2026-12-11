@@ -229,7 +229,7 @@ The repository's `catalog/dspace-dev/` folder runs a DSpace 8 backend in Docker,
 | `POST` | `/api/v2/catalog/source` | Create a source (`400` with the reason if the manifest cannot run) |
 | `PUT` | `/api/v2/catalog/source/{id}` | Update a source |
 | `DELETE` | `/api/v2/catalog/source/{id}` | Delete a source |
-| `GET` | `/api/v2/catalog/source/{id}/indexAll` | Index the source now |
+| `GET` | `/api/v2/catalog/source/{id}/indexAll` | Index the source now. Answers at once with `{"status": "sent"}`; `409` (`already running`) while a run of the source is in progress, `404` for an unknown id. Poll [run state](/docs/rest-api/#run-state) to know when it ends |
 | `GET` | `/api/v2/catalog/source/export` | Export every source as JSON (without secrets) |
 | `POST` | `/api/v2/catalog/source/import` | Import sources from a JSON export (multipart `file`): a JSON array of sources, or an object with a `sources` array. Each source is upserted by name. An upload that does not parse, is neither shape, or holds no catalog source answers `400` and imports nothing |
 

@@ -611,6 +611,7 @@
 - **D139** — A site the backend did not provision becomes a run warning naming the site and reason, so the run no longer reads clean; the timeout is Turing's T1081.
 - **D136** — Each source's last run is scraped as dumont_run_* from /actuator/prometheus on the management port, seeded at startup, so a failed or stalled run can page.
 - **D140** — A structured field declares a search weight from 1 to 100, and the site manifest Dumont sends carries it to Turing.
+- **D379** — Catalog, DB and Assets /{id}/indexAll start through DumConnectorRunService (409 while running, 404 for an unknown id), and GET run/{source} reports running or idle with the last run.
 
 ## Track Q — Builds from released dependencies
 

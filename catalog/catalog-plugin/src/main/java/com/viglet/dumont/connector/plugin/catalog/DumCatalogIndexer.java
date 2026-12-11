@@ -16,38 +16,45 @@
 
 package com.viglet.dumont.connector.plugin.catalog;
 
-import org.springframework.scheduling.annotation.Async;
+import java.util.Optional;
+
 import org.springframework.stereotype.Service;
 
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.catalog.persistence.repository.DumCatalogSourceRepository;
 
-import lombok.extern.slf4j.Slf4j;
-
 /**
- * Async entry point for catalog indexing triggered from the REST API, so the HTTP call returns
- * immediately while the bridge fetches and republishes the source. The structured indexing loop
- * itself lives in {@link DumCatalogPlugin}.
+ * Starts a catalog source's run from the REST API. The run goes through the connector's run
+ * service (D379), so it takes the source's run lock and leaves a stats row like any other run,
+ * while the HTTP call still returns at once. The structured indexing loop itself lives in
+ * {@link DumCatalogPlugin}.
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
  */
-@Slf4j
 @Service
 public class DumCatalogIndexer {
 
     private final DumCatalogSourceRepository sourceRepository;
     private final DumCatalogPlugin plugin;
+    private final DumConnectorRunStarter runStarter;
 
-    public DumCatalogIndexer(DumCatalogSourceRepository sourceRepository, DumCatalogPlugin plugin) {
+    public DumCatalogIndexer(DumCatalogSourceRepository sourceRepository, DumCatalogPlugin plugin,
+            DumConnectorRunStarter runStarter) {
         this.sourceRepository = sourceRepository;
         this.plugin = plugin;
+        this.runStarter = runStarter;
     }
 
-    /** Index every record of the source identified by its entity id, asynchronously. */
-    @Async
-    public void indexAllByIdAsync(String id) {
-        sourceRepository.findById(id).ifPresentOrElse(
-                source -> plugin.indexAll(source.getName()),
-                () -> log.error("Catalog source id '{}' not found", id));
+    /**
+     * Starts a run of every record of the source with this entity id, in the background.
+     *
+     * @return empty when no source has the id; otherwise whether the run began or one already
+     *         holds the source
+     */
+    public Optional<RunStart> indexAllById(String id) {
+        return sourceRepository.findById(id)
+                .map(source -> runStarter.startIndexAllInBackground(plugin, source.getName()));
     }
 }

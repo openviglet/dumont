@@ -107,7 +107,7 @@ This track has no remaining pending tasks.
 
 ## Track P — Connector run control
 
-- 📋 **D379** (deps: —) **A run started from a plugin's own source API takes no run lock, leaves no stats row, and nothing reports it in progress** — Two calls run one source twice, and a script polling the index count called a 50-of-247 harvest finished. → §LX.1
+- 📋 **D381** (deps: —) **An AEM run started by source id keeps its own lock, leaves no stats row, and answers 200 when skipped** — Starting one AEM source by id and by name runs it twice, and a script cannot tell a skipped start from one that began. → §LX.3
 
 ## Track Q — Builds from released dependencies
 

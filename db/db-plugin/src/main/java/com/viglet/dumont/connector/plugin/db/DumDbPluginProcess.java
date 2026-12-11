@@ -17,17 +17,21 @@
 
 package com.viglet.dumont.connector.plugin.db;
 
-import org.springframework.scheduling.annotation.Async;
+import java.util.Optional;
+
 import org.springframework.stereotype.Component;
 
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.db.persistence.repository.DumDbSourceRepository;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Off-thread entry point for the DB connector's {@code /{id}/indexAll} API. The full import runs
- * through the structured-source SPI ({@link DumDbPlugin#indexAll(String)}); this only resolves the
- * source by its persistence id and dispatches the run asynchronously so the request returns at once.
+ * Entry point for the DB connector's {@code /{id}/indexAll} API. The full import runs
+ * through the structured-source SPI ({@link DumDbPlugin#indexAll(String)}); this resolves the
+ * source by its persistence id and starts the run through the connector's run service (D379), so
+ * it takes the source's run lock and leaves a stats row, while the request returns at once.
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
@@ -38,19 +42,25 @@ public class DumDbPluginProcess {
 
     private final DumDbSourceRepository dumDbSourceRepository;
     private final DumDbPlugin dumDbPlugin;
+    private final DumConnectorRunStarter runStarter;
 
-    public DumDbPluginProcess(DumDbSourceRepository dumDbSourceRepository, DumDbPlugin dumDbPlugin) {
+    public DumDbPluginProcess(DumDbSourceRepository dumDbSourceRepository, DumDbPlugin dumDbPlugin,
+            DumConnectorRunStarter runStarter) {
         this.dumDbSourceRepository = dumDbSourceRepository;
         this.dumDbPlugin = dumDbPlugin;
+        this.runStarter = runStarter;
     }
 
-    @Async
-    public void indexAllByIdAsync(String sourceId) {
-        dumDbSourceRepository.findById(sourceId).ifPresentOrElse(
-                source -> {
-                    log.info("Starting DB import for source: {}", source.getName());
-                    dumDbPlugin.indexAll(source.getName());
-                },
-                () -> log.error("DB source id '{}' not found", sourceId));
+    /**
+     * Starts a run of the source with this persistence id, in the background.
+     *
+     * @return empty when no source has the id; otherwise whether the run began or one already
+     *         holds the source
+     */
+    public Optional<RunStart> indexAllById(String sourceId) {
+        return dumDbSourceRepository.findById(sourceId).map(source -> {
+            log.info("Starting DB import for source: {}", source.getName());
+            return runStarter.startIndexAllInBackground(dumDbPlugin, source.getName());
+        });
     }
 }
