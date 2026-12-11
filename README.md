@@ -99,10 +99,10 @@ and AI chat on top. You can also use Dumont alone, with your own Solr or Elastic
 | `commons` | Shared utilities and common components |
 | `spring` | Spring Boot integration and configuration |
 | `connector` | Core connector application with indexing plugins, and the structured-source SPI (`connector-commons`) |
-| `aem` | Adobe Experience Manager connector and plugin |
-| `aem-commons` | AEM shared components |
+| `aem` | Adobe Experience Manager connector and plugin, with `aem-commons` (shared AEM components) |
+| `eds` | Adobe Edge Delivery Services (`aem.live`) connector |
 | `db` | Database (JDBC) connector |
-| `filesystem` | File system connector |
+| `assets` | File system (assets) connector: Apache Tika text extraction and OCR |
 | `web-crawler` | Web crawler connector |
 | `catalog` | Catalog connector: catalog feeds, paged JSON APIs and OAI-PMH / DSpace repositories |
 | `dumont-react` | Web console (React + Vite), built into the connector's static resources |
@@ -212,17 +212,17 @@ cd aem/aem-plugin-sample
 Import content from relational databases via JDBC.
 
 ```bash
-cd db/db-sample
-./mvnw exec:java
+cd db/db-plugin-sample
+./compile-and-run.cmd
 ```
 
-### Filesystem Connector
+### Filesystem (Assets) Connector
 
 Index files and documents from local or network file systems.
 
 ```bash
-cd filesystem/fs-connector
-./turing-filesystem.sh --server http://localhost:2700 --api-key YOUR_KEY --source /path/to/files
+cd assets/assets-plugin-sample
+./compile-and-run.cmd
 ```
 
 ### Web Crawler
@@ -230,8 +230,18 @@ cd filesystem/fs-connector
 Crawl and index web content.
 
 ```bash
-cd web-crawler/wc-sample
-./mvnw exec:java
+cd web-crawler/wc-plugin-sample
+./compile-and-run.cmd
+```
+
+### Edge Delivery Services Connector
+
+Crawl an Adobe Edge Delivery Services (`aem.live`) site as a published website: pages are discovered
+from its `query-index.json`, with no AEM author or publish instance needed.
+
+```bash
+cd eds/eds-plugin-sample
+./compile-and-run.cmd
 ```
 
 ### Catalog Connector
