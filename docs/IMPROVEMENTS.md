@@ -217,7 +217,8 @@ Nothing tells it. `indexAll` returns no run id; no endpoint reports a source's r
 queued, running or finished, with its counts; `GET
 /api/v2/connector/monitoring/indexing/ coverage/{source}` answers `[]` for this source
 after a run ended; `ConnectorApi` keeps `RunStart.ALREADY_RUNNING` internally but only
-surfaces it when a second run is refused.
+surfaces it when a second run is refused. `monitoring/indexing/{source}` and
+`stats/count` answer empty for a catalog source.
 
 The workaround polls the Turing site's document count every 20 s and calls the run done
 after three equal counts (the consumer's `tools/dumont/fontes.py`). It is wrong: with
