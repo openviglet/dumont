@@ -260,6 +260,206 @@ class DumDSpaceProfileTest {
         assertThrows(IllegalArgumentException.class, () -> DumDSpaceProfile.builder("ftp://repo.example/api", rest));
     }
 
+    // --- D378: an OAI index that was never filled ----------------------------------------------
+
+    private static final String COUNT = REST + "/discover/search/objects?dsoType=ITEM&page=0&size=1";
+    private static final String LIST = REST + "/discover/search/objects?dsoType=ITEM&sort=lastModified,ASC";
+
+    @Test
+    void anEmptyOaiIndexIsListedThroughRestUnderTheIdsOaiWouldIssue() {
+        restReportsTwoItems();
+        rest.publicItem("123456789/7", "u7", bundles());
+        DumOaiPmhSource source = source(DumDSpaceProfile.Listing.AUTO, new InMemory(null));
+
+        assertEquals(List.of(ID, "oai:repo.example:123456789/8"), source.discover());
+        assertTrue(source.discoveryComplete());
+        DumStructuredRecord r = source.extract(ID).orElseThrow();
+        assertEquals("Solos do Cerrado", r.values().get("title"), "REST metadata feeds the dim mapping");
+        assertEquals(List.of("Silva, Ana"), r.values().get("author"));
+        assertEquals(List.of("Programa de Pós-Graduação"), r.values().get("community"));
+        assertEquals(List.of("Teses"), r.values().get("collection"));
+        assertTrue(source.runNotes().getFirst().contains("the REST API reports 2 items"), source.runNotes().toString());
+        assertTrue(source.runNotes().getFirst().contains("dspace oai import"));
+        assertEquals(1, rest.calls("/parentCommunity"), "a collection's community is read once");
+    }
+
+    @Test
+    void aRestListingAfterAnEmptyOaiIndexStoresNoWatermark() {
+        restReportsTwoItems();
+        InMemory state = new InMemory(null);
+        source(DumDSpaceProfile.Listing.AUTO, state).discover();
+
+        assertNull(state.value, "the next run is from the start again, and asks OAI-PMH first");
+    }
+
+    @Test
+    void anIncrementalRunThatListsNothingNeverFallsBackToRest() {
+        restReportsTwoItems();
+        DumOaiPmhSource source = source(DumDSpaceProfile.Listing.AUTO, new InMemory("2026-11-01T00:00:00Z"));
+
+        assertEquals(List.of(), source.discover());
+        assertTrue(source.discoveryComplete());
+        assertTrue(source.runNotes().isEmpty(), source.runNotes().toString());
+        assertEquals(0, rest.calls("/discover/"), "a quiet day asks REST nothing");
+    }
+
+    @Test
+    void theOaiListingEndsAnEmptyHarvestPartialWhenRestReportsItems() {
+        restReportsTwoItems();
+        DumOaiPmhSource source = source(DumDSpaceProfile.Listing.OAI, new InMemory(null));
+
+        assertEquals(List.of(), source.discover());
+        assertFalse(source.discoveryComplete());
+        assertTrue(source.runNotes().getFirst().contains("the REST API reports 2 items"));
+        assertEquals(0, rest.calls("sort=lastModified"), "nothing is listed through REST");
+    }
+
+    @Test
+    void anEmptyRepositoryKeepsTheD369Note() {
+        rest.json.put(COUNT, searchPage(0, 0));
+        DumOaiPmhSource source = source(DumDSpaceProfile.Listing.AUTO, new InMemory(null));
+
+        assertTrue(source.discoveryComplete());
+        assertTrue(source.runNotes().getFirst().startsWith("the repository listed no records"));
+    }
+
+    @Test
+    void withoutAnOaiIdentifierNothingIsListedThroughRest() {
+        restReportsTwoItems();
+        DumOaiPmhSource source = DumOaiPmhSource.builder(OAI, url -> url.contains("verb=Identify")
+                ? "<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"><Identify/></OAI-PMH>" : emptyIndex())
+                .sourceName("repo").state(new InMemory(null))
+                .dspace(DumDSpaceProfile.builder(REST, rest).fullText(false).build()).build();
+
+        assertEquals(List.of(), source.discover());
+        assertFalse(source.discoveryComplete());
+        assertTrue(source.runNotes().getFirst().contains("Identify declares no oai-identifier"));
+        assertEquals(0, rest.calls("sort=lastModified"));
+    }
+
+    @Test
+    void aRestPageThatFailsMidwayEndsTheRunPartial() {
+        rest.json.put(COUNT, searchPage(150, 2));
+        rest.json.put(LIST + "&page=0&size=100", searchPage(150, 2, item7()));
+        rest.status.put(LIST + "&page=1&size=100", 500);
+        DumOaiPmhSource source = source(DumDSpaceProfile.Listing.AUTO, new InMemory(null));
+
+        assertEquals(List.of(ID), source.discover(), "what was listed is still indexed, standalone");
+        assertFalse(source.discoveryComplete());
+        assertTrue(source.runNotes().getFirst().contains("page 1 of the REST listing answered HTTP 500"));
+    }
+
+    @Test
+    void aConfiguredSetScopesTheRestListing() {
+        rest.json.put(REST + "/pid/find?id=123456789/3", "{\"uuid\":\"c3\"}");
+        rest.json.put(COUNT + "&scope=c3", searchPage(1, 1));
+        rest.json.put(LIST + "&page=0&size=100&scope=c3", searchPage(1, 1, item7()));
+        DumOaiPmhSource source = DumOaiPmhSource.builder(OAI, identifying()).sourceName("repo")
+                .set("col_123456789_3").state(new InMemory(null))
+                .dspace(DumDSpaceProfile.builder(REST, rest).fullText(false).build()).build();
+
+        assertEquals(List.of(ID), source.discover());
+        assertTrue(source.discoveryComplete());
+        assertEquals(Optional.of("123456789/3"), DumDSpaceProfile.handleOfSet("col_123456789_3"));
+        assertEquals(Optional.empty(), DumDSpaceProfile.handleOfSet("hdl_1_2"));
+    }
+
+    @Test
+    void theRestListingListsEveryRunAndAdvancesByLastModified() {
+        rest.json.put(LIST + "&page=0&size=100&query=" + java.net.URLEncoder.encode(
+                "lastModified:[2026-11-01T00:00:00Z TO *]", java.nio.charset.StandardCharsets.UTF_8),
+                searchPage(1, 1, item7()));
+        InMemory state = new InMemory("2026-11-01T08:00:00Z");
+        DumOaiPmhSource source = source(DumDSpaceProfile.Listing.REST, state);
+
+        assertEquals(List.of(ID), source.discover());
+        assertTrue(source.incremental());
+        assertTrue(source.discoveryComplete());
+        assertEquals("2026-12-02T10:00:00.000+00:00", state.value);
+        assertTrue(oaiUrls.stream().noneMatch(u -> u.contains("ListRecords")), "OAI-PMH is never harvested");
+    }
+
+    @Test
+    void anUnknownListingIsRefused() {
+        assertEquals(DumDSpaceProfile.Listing.AUTO, DumDSpaceProfile.Listing.of(" "));
+        assertEquals(DumDSpaceProfile.Listing.REST, DumDSpaceProfile.Listing.of("Rest"));
+        assertThrows(IllegalArgumentException.class, () -> DumDSpaceProfile.Listing.of("solr"));
+    }
+
+    private void restReportsTwoItems() {
+        rest.json.put(COUNT, searchPage(2, 2));
+        rest.json.put(LIST + "&page=0&size=100", searchPage(2, 1, item7(), """
+                {"_embedded":{"indexableObject":{"uuid":"u8","handle":"123456789/8",
+                  "lastModified":"2026-12-01T09:00:00.000+00:00",
+                  "metadata":{"dc.title":[{"value":"Outro"}]}}}},
+                {"_embedded":{"indexableObject":{"uuid":"u9","handle":null,"metadata":{}}}}"""));
+        rest.json.put(REST + "/core/items/u8/owningCollection", "{\"uuid\":\"c3\",\"handle\":\"123456789/3\"}");
+    }
+
+    private void owningCollectionOf7() {
+        rest.json.put(REST + "/core/items/u7/owningCollection", "{\"uuid\":\"c3\",\"handle\":\"123456789/3\"}");
+        rest.json.put(REST + "/core/collections/c3/parentCommunity", "{\"uuid\":\"m1\",\"handle\":\"123456789/1\"}");
+    }
+
+    private String item7() {
+        owningCollectionOf7();
+        return """
+                {"_embedded":{"indexableObject":{"uuid":"u7","handle":"123456789/7",
+                  "lastModified":"2026-12-02T10:00:00.000+00:00",
+                  "metadata":{"dc.title":[{"value":"Solos do Cerrado","language":"pt_BR"}],
+                    "dc.contributor.author":[{"value":"Silva, Ana"},{"value":" "}],
+                    "dc.identifier.uri":[{"value":"https://repo.example/handle/123456789/7"}],
+                    "dspace.entity.type":[{"value":"Publication"}]}}}}""";
+    }
+
+    private static String searchPage(long total, int pages, String... objects) {
+        return """
+                {"_embedded":{"searchResult":{"_embedded":{"objects":[%s]},
+                  "page":{"totalElements":%d,"totalPages":%d}}}}
+                """.formatted(String.join(",", objects), total, pages);
+    }
+
+    private DumOaiPmhSource source(DumDSpaceProfile.Listing listing, InMemory state) {
+        return DumOaiPmhSource.builder(OAI, identifying()).sourceName("repo").state(state)
+                .dspace(DumDSpaceProfile.builder(REST, rest).fullText(false).listing(listing).build()).build();
+    }
+
+    /** An OAI endpoint whose index was never filled, but whose Identify answers. */
+    private DumOaiPmhFetcher identifying() {
+        return url -> {
+            oaiUrls.add(url);
+            return url.contains("verb=Identify") ? """
+                    <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><Identify><description>
+                    <oai-identifier xmlns="http://www.openarchives.org/OAI/2.0/oai-identifier">
+                    <scheme>oai</scheme><repositoryIdentifier>repo.example</repositoryIdentifier>
+                    </oai-identifier></description></Identify></OAI-PMH>""" : emptyIndex();
+        };
+    }
+
+    private static String emptyIndex() {
+        return """
+                <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><responseDate>2026-12-10T00:00:00Z</responseDate>
+                <error code="noRecordsMatch"/></OAI-PMH>""";
+    }
+
+    private static final class InMemory implements DumOaiPmhState {
+        String value;
+
+        InMemory(String value) {
+            this.value = value;
+        }
+
+        @Override
+        public Optional<String> watermark() {
+            return Optional.ofNullable(value);
+        }
+
+        @Override
+        public void watermark(String responseDate) {
+            value = responseDate;
+        }
+    }
+
     // --- helpers -------------------------------------------------------------------------------
 
     private DumOaiPmhSource harvest(boolean fullText, String siteKey) {

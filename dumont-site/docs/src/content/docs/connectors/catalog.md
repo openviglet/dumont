@@ -177,6 +177,7 @@ Most Brazilian university repositories run DSpace. Its `oai_dc` output merges au
 | DSpace REST API URL | `dspaceRestUrl` | none, required | The REST base the items, names and files are read from. |
 | Site key | `siteKey` | the base URL's host | Stored on every record as `site_key`, to tell this repository apart in a shared index. |
 | Full text | `oaiPmhFullText` | **on** | Adds each item's text after the abstract. Only `false` turns it off. |
+| Item listing | `dspaceListing` | `auto` | Where the items are listed from: `auto`, `oai` or `rest`. See [An empty OAI index](#an-empty-oai-index). |
 
 Each `dim` record becomes these fields:
 
@@ -202,7 +203,17 @@ Each item is looked up in REST by its handle. An item that REST reports withdraw
 
 With full text on, the connector reads the item's `TEXT` bundle first, which holds the text DSpace already extracted. When there is no `TEXT` bundle, it reads the item's `ORIGINAL` PDFs, at most three. The limits of the generic full text apply: the REST host only, 50 MiB and one million characters per file, and a 429 or 503 retried after its `Retry-After`. REST calls are spaced half a second apart. A file the public may not read (401, 403, an embargo) adds no text, and the item is still indexed with its metadata. A lookup, its bundles and one text file take about four requests per item, so the first harvest of a few hundred items runs for several minutes.
 
-DSpace's OAI-PMH answers from its own index, which is built by `dspace oai import`. A repository that never ran it answers `noRecordsMatch` to every harvest, even though the site shows items. A first harvest that lists no records, or a full one, finishes with a run note that names the import, and stores no date for the next run to ask from. A full harvest that lists nothing also keeps what earlier runs indexed, so a repository rebuilding its OAI index does not empty the search while it does. Once the repository's administrators run the import, the next run lists everything. A later incremental run that lists nothing is an ordinary quiet day and carries no note.
+#### An empty OAI index
+
+DSpace's OAI-PMH answers from its own index, which is built by `dspace oai import`. A repository that never ran it answers `noRecordsMatch` to every harvest, even though the site shows items. When a first or full harvest lists no records, the connector asks the REST API how many items the repository holds (within the source's set, when it has one). What happens next depends on **Item listing**:
+
+- **`auto`**, the default. If REST reports items, they are listed through REST's search instead, and the run note says so: "OAI-PMH listed no records while the REST API reports 247 items; the repository's OAI index is probably empty (`dspace oai import`)". Each item gets the id OAI-PMH would give it, `oai:<repository identifier>:<handle>`, read from the repository's `Identify` answer, so once the import runs and OAI-PMH lists the same items, they update the same documents instead of duplicating them. No date is stored, so every run starts from the beginning and asks OAI-PMH first until its index is filled.
+- **`oai`**. Nothing is listed through REST. If REST reports items, the run ends partial with the same note, and keeps what earlier runs indexed.
+- **`rest`**. Every run lists through REST and never harvests OAI-PMH. Later runs ask only for items modified since the newest one listed.
+
+Items listed through REST go through the same mapping as `dim` records, with `community` and `collection` taken from each item's owning collection. REST reports no deletions, so an item removed from the repository leaves the index on the next full run, as with a repository that keeps no deletion records. A run that cannot finish listing through REST (an error on a page, or an `Identify` answer that declares no repository identifier) ends partial and removes nothing.
+
+If REST reports no items either, the run finishes with a note that names the import and stores no date for the next run to ask from. A full harvest that lists nothing keeps what earlier runs indexed, so a repository rebuilding its OAI index does not empty the search while it does. A later incremental run that lists nothing is an ordinary quiet day: it carries no note and asks REST nothing.
 
 #### Try it against a local DSpace
 

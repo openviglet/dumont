@@ -122,7 +122,8 @@ public class DumCatalogSourceApi {
         // An OAI-PMH binding (D315). The watermark is the harvest's own, but it only means anything
         // for the repository, format and set that set it: pointing elsewhere starts a full harvest.
         // So does turning full text on or off, or the records harvested before keep the old text,
-        // and so does changing the DSpace profile (D314), its REST API or its site key.
+        // and so does changing the DSpace profile (D314), its REST API, its listing (D378) or its
+        // site key.
         boolean wasFullText = DumCatalogSourceProvider.oaiPmhFullText(existing);
         String profile = DumCatalogSourceProvider.blankToNull(catalogSource.getOaiPmhProfile());
         boolean fullText = DumCatalogSourceProvider.DSPACE_PROFILE.equals(profile)
@@ -134,6 +135,8 @@ public class DumCatalogSourceApi {
                 || wasFullText != fullText
                 || !Objects.equals(DumCatalogSourceProvider.blankToNull(existing.getOaiPmhProfile()), profile)
                 || !Objects.equals(existing.getDspaceRestUrl(), catalogSource.getDspaceRestUrl())
+                || !Objects.equals(DumCatalogSourceProvider.blankToNull(existing.getDspaceListing()),
+                        DumCatalogSourceProvider.blankToNull(catalogSource.getDspaceListing()))
                 || !Objects.equals(existing.getSiteKey(), catalogSource.getSiteKey())) {
             existing.setOaiPmhWatermark(null);
         }
@@ -143,6 +146,7 @@ public class DumCatalogSourceApi {
         existing.setOaiPmhFullText(fullText);
         existing.setOaiPmhProfile(profile);
         existing.setDspaceRestUrl(catalogSource.getDspaceRestUrl());
+        existing.setDspaceListing(DumCatalogSourceProvider.blankToNull(catalogSource.getDspaceListing()));
         existing.setSiteKey(catalogSource.getSiteKey());
         try {
             DumCatalogSourceProvider.validateJsonApi(existing);

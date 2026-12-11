@@ -11,6 +11,7 @@ import {
 import {
   Input
 } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { TurIntegrationCatalogSource } from "@/models/integration/integration-catalog-source.model";
@@ -428,6 +429,34 @@ export const IntegrationCatalogSourceForm: React.FC<Props> = ({ value, isNew, in
                     )}
                   />
                 </div>
+
+                {dspace && (
+                  <FormField
+                    control={form.control}
+                    name="dspaceListing"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t("forms.catalogSource.dspaceListing")}</FormLabel>
+                        <Select value={field.value || "auto"} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger className="w-full" aria-label={t("forms.catalogSource.dspaceListing")}>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {(["auto", "oai", "rest"] as const).map((listing) => (
+                              <SelectItem key={listing} value={listing}>
+                                {t(`forms.catalogSource.dspaceListing_${listing}`)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>{t("forms.catalogSource.dspaceListingDesc")}</FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
 
                 {dspace && (
                   <FormField

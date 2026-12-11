@@ -68,6 +68,7 @@ record DumOaiPmhResponse(String responseDate, Map<String, String> errors, List<I
     static final String OAI_NS = "http://www.openarchives.org/OAI/2.0/";
     static final String DC_NS = "http://purl.org/dc/elements/1.1/";
     static final String DIM_NS = "http://www.dspace.org/xmlns/dspace/dim";
+    static final String OAI_IDENTIFIER_NS = "http://www.openarchives.org/OAI/2.0/oai-identifier";
 
     /**
      * One harvested record: its header, its Dublin Core values by element name, its sets and, for
@@ -117,6 +118,23 @@ record DumOaiPmhResponse(String responseDate, Map<String, String> errors, List<I
             token = child(list.get(), "resumptionToken").map(DumOaiPmhResponse::text).orElse(null);
         }
         return new DumOaiPmhResponse(responseDate, errors, records, token);
+    }
+
+    /**
+     * The {@code repositoryIdentifier} an {@code Identify} response declares in its
+     * {@code oai-identifier} description (roadmap D378): the middle of every
+     * {@code oai:<repositoryIdentifier>:<local>} identifier the repository issues. Empty when the
+     * response declares none.
+     *
+     * @throws IOException when the body is not an OAI-PMH response
+     */
+    static Optional<String> repositoryIdentifier(String xml) throws IOException {
+        Element root = document(xml).getDocumentElement();
+        if (!OAI_NS.equals(root.getNamespaceURI()) || !"OAI-PMH".equals(root.getLocalName())) {
+            throw new IOException("not an OAI-PMH response (root <%s>)".formatted(root.getNodeName()));
+        }
+        NodeList found = root.getElementsByTagNameNS(OAI_IDENTIFIER_NS, "repositoryIdentifier");
+        return found.getLength() == 0 ? Optional.empty() : Optional.ofNullable(text((Element) found.item(0)));
     }
 
     private static Item item(Element element) {

@@ -252,6 +252,7 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
             throw new IllegalArgumentException("Unknown OAI-PMH profile '%s': use %s or %s".formatted(profile,
                     GENERIC_PROFILE, DSPACE_PROFILE));
         }
+        DumDSpaceProfile.Listing.of(source.getDspaceListing());
         DumOaiPmhSource.builder(source.getOaiPmhBaseUrl(), url -> "")
                 .sourceName(notBlank(source.getName()) ? source.getName() : "unnamed")
                 .dspace(isDSpace(source) ? dspaceProfile(source, VALIDATION_ONLY, false) : null)
@@ -273,7 +274,8 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
 
     private static DumDSpaceProfile dspaceProfile(DumCatalogSource source, DumDSpaceRest rest, boolean fullText) {
         return DumDSpaceProfile.builder(source.getDspaceRestUrl(), rest).fullText(fullText)
-                .siteKey(source.getSiteKey()).build();
+                .siteKey(source.getSiteKey())
+                .listing(DumDSpaceProfile.Listing.of(source.getDspaceListing())).build();
     }
 
     /** Whether this source reads its OAI-PMH repository as DSpace (D314). */

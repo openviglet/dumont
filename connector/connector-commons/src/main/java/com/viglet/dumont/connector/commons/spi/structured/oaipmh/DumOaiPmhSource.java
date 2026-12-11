@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -111,6 +112,15 @@ import lombok.extern.slf4j.Slf4j;
  * harvest asks for {@code dim}, the schema is {@link DumDSpaceProfile#SCHEMA}, and each record is
  * mapped and completed from the repository's REST API by the profile; an item REST reports
  * withdrawn, private or not discoverable joins {@link #goneIds()} instead of being indexed.
+ *
+ * <p>
+ * <strong>An unfilled OAI index</strong> (roadmap <strong>D378</strong>). DSpace answers OAI-PMH
+ * from a Solr core only {@code dspace oai import} fills. Under the profile's {@code auto} listing, a
+ * harvest from the start that listed nothing while REST reports items lists them through REST's
+ * discovery search instead, under the ids OAI-PMH would issue ({@code Identify}'s
+ * {@code repositoryIdentifier} and the handle), and stores no watermark; {@code oai} ends that run
+ * partial, and {@code rest} lists through REST on every run, its watermark the newest
+ * {@code lastModified}. REST reports no deletions: a removed item leaves by a full run's sweep.
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
@@ -487,8 +497,11 @@ public final class DumOaiPmhSource implements DumStructuredSource {
     }
 
     private Map<String, DumOaiPmhResponse.Item> harvest() {
-        Map<String, DumOaiPmhResponse.Item> found = new LinkedHashMap<>();
         from = harvestFrom();
+        if (dspace != null && dspace.listing() == DumDSpaceProfile.Listing.REST) {
+            return restHarvest();
+        }
+        Map<String, DumOaiPmhResponse.Item> found = new LinkedHashMap<>();
         Set<String> tokens = new HashSet<>();
         String firstResponseDate = null;
         int listed = 0;
@@ -520,13 +533,96 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         }
         complete = true;
         if (listed == 0 && from == null) {
-            String note = emptyHarvestNote();
-            log.warn("OAI-PMH source '{}' {}", sourceName, note);
-            notes.add(note);
-        } else if (firstResponseDate != null) {
+            return emptyHarvest(found);
+        }
+        if (firstResponseDate != null) {
             state.watermark(firstResponseDate);
         }
         return found;
+    }
+
+    /**
+     * D369 and D378: a harvest from the start that listed nothing. Under the DSpace profile, REST
+     * is asked how many items the repository holds; when it reports some, the OAI index was never
+     * filled, and the {@code auto} listing lists them through REST instead while {@code oai} ends
+     * the run partial. Either way no watermark is stored, so the next run starts over.
+     */
+    private Map<String, DumOaiPmhResponse.Item> emptyHarvest(Map<String, DumOaiPmhResponse.Item> found) {
+        OptionalLong reported = dspace == null ? OptionalLong.empty() : dspace.restItemCount(set);
+        if (reported.isEmpty() || reported.getAsLong() == 0) {
+            note(emptyHarvestNote());
+            return found;
+        }
+        String unfilled = ("OAI-PMH listed no records while the REST API reports %d items; the repository's"
+                + " OAI index is probably empty (dspace oai import)").formatted(reported.getAsLong());
+        if (dspace.listing() == DumDSpaceProfile.Listing.OAI) {
+            note(unfilled);
+            complete = false;
+            return found;
+        }
+        String repository = repositoryIdentifier();
+        if (repository == null) {
+            note(unfilled + "; they were not listed through REST, since Identify declares no oai-identifier"
+                    + " to keep their ids with");
+            complete = false;
+            return found;
+        }
+        DumDSpaceProfile.RestListing listing = dspace.listThroughRest(repository, set, null);
+        if (!listing.complete()) {
+            note(unfilled + "; stopped listing them through REST: " + listing.failure());
+            complete = false;
+            return listing.items();
+        }
+        note(unfilled + "; listed %d through REST, and stored no watermark, so the next run asks OAI-PMH again"
+                .formatted(listing.items().size()));
+        return listing.items();
+    }
+
+    /**
+     * D378: the DSpace profile's {@code rest} listing, on every run. Ids are the ones OAI-PMH
+     * issues, so a repository whose OAI index is filled later keeps its documents; the watermark
+     * is the newest {@code lastModified} listed.
+     */
+    private Map<String, DumOaiPmhResponse.Item> restHarvest() {
+        String repository = repositoryIdentifier();
+        if (repository == null) {
+            note("stopped: Identify declares no oai-identifier, so items listed through REST would have no"
+                    + " stable id");
+            complete = false;
+            return new LinkedHashMap<>();
+        }
+        DumDSpaceProfile.RestListing listing = dspace.listThroughRest(repository, set, from);
+        if (!listing.complete()) {
+            note("stopped: " + listing.failure());
+            complete = false;
+            return listing.items();
+        }
+        complete = true;
+        if (listing.items().isEmpty() && from == null) {
+            note("the REST API listed no items; no watermark was stored, so the next run lists everything again");
+        } else if (listing.newest() != null) {
+            state.watermark(listing.newest());
+        }
+        return listing.items();
+    }
+
+    /**
+     * The repository's {@code repositoryIdentifier}, from {@code Identify} (D378); {@code null}, with
+     * the reason logged, when the call fails or the repository declares none.
+     */
+    private String repositoryIdentifier() {
+        calls++;
+        try {
+            return DumOaiPmhResponse.repositoryIdentifier(fetcher.fetch(withQuery("verb=Identify"))).orElse(null);
+        } catch (IOException e) {
+            log.warn("OAI-PMH source '{}' Identify failed: {}", sourceName, failure(e));
+            return null;
+        }
+    }
+
+    private void note(String note) {
+        log.warn("OAI-PMH source '{}' {}", sourceName, note);
+        notes.add(note);
     }
 
     /** D369: what a harvest from the start that listed nothing says, and what to check. */

@@ -251,10 +251,23 @@ class DumCatalogOaiPmhTest {
         DumCatalogSourceProvider.validateOaiPmh(dspace());
     }
 
+    /** D378: the listing is one of three words, and a typo is refused on save. */
+    @Test
+    void validationRefusesAnUnknownDSpaceListing() {
+        DumCatalogSource source = dspace();
+        source.setDspaceListing("solr");
+        assertThatThrownBy(() -> DumCatalogSourceProvider.validateOaiPmh(source))
+                .hasMessageContaining("use oai, rest or auto");
+
+        source.setDspaceListing("rest");
+        DumCatalogSourceProvider.validateOaiPmh(source);
+    }
+
     @Test
     void theDSpaceFieldsTravelThroughAnExportAndAnImport() {
         DumCatalogSource source = dspace();
         source.setOaiPmhFullText(false);
+        source.setDspaceListing("rest");
         DumCatalogSourceRepository exporting = mock(DumCatalogSourceRepository.class);
         when(exporting.findAll()).thenReturn(List.of(source));
         String exported = new DumCatalogExchangeProcess(exporting).exportJson();
@@ -262,6 +275,7 @@ class DumCatalogOaiPmhTest {
         assertThat(json.getString("oaiPmhProfile")).isEqualTo("dspace");
         assertThat(json.getString("dspaceRestUrl")).isEqualTo(REST);
         assertThat(json.getString("siteKey")).isEqualTo("acervo-repo");
+        assertThat(json.getString("dspaceListing")).isEqualTo("rest");
         assertThat(json.getBoolean("oaiPmhFullText")).as("off travels, since missing means on").isFalse();
 
         DumCatalogSourceRepository importing = mock(DumCatalogSourceRepository.class);
@@ -272,6 +286,7 @@ class DumCatalogOaiPmhTest {
         assertThat(saved.getValue().getOaiPmhProfile()).isEqualTo("dspace");
         assertThat(saved.getValue().getDspaceRestUrl()).isEqualTo(REST);
         assertThat(saved.getValue().getSiteKey()).isEqualTo("acervo-repo");
+        assertThat(saved.getValue().getDspaceListing()).isEqualTo("rest");
         assertThat(saved.getValue().getOaiPmhFullText()).isFalse();
 
         DumCatalogSourceRepository older = mock(DumCatalogSourceRepository.class);

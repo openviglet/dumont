@@ -27,6 +27,11 @@ export type TurIntegrationCatalogSource = {
   oaiPmhProfile?: "generic" | "dspace";
   /** The DSpace REST API base, e.g. `https://repo.example/server/api`; the DSpace profile only. */
   dspaceRestUrl?: string;
+  /**
+   * Where the DSpace profile lists items from (D378): `auto` (the default) lists through REST when
+   * a full harvest finds the OAI index empty while REST reports items; `oai` and `rest` force one.
+   */
+  dspaceListing?: "auto" | "oai" | "rest";
   /** The `site_key` every DSpace record carries; blank means the OAI-PMH base URL's host. */
   siteKey?: string;
   /** Turing Semantic Navigation site(s) this source publishes to. */

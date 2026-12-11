@@ -163,6 +163,14 @@ public class DumCatalogSource implements Serializable {
     @Column(name = "dspace_rest_url", length = 2000)
     private String dspaceRestUrl;
 
+    /**
+     * Where the DSpace profile lists items from (roadmap <strong>D378</strong>): {@code oai},
+     * {@code rest}, or blank / {@code auto}, which lists through REST when a harvest from the start
+     * finds the OAI index empty while REST reports items.
+     */
+    @Column(name = "dspace_listing")
+    private String dspaceListing;
+
     /** The {@code site_key} every DSpace record carries; blank means the OAI-PMH base URL's host. */
     @Column(name = "site_key")
     private String siteKey;

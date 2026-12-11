@@ -22,6 +22,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -138,18 +140,27 @@ public final class DumDSpaceProfile {
     static final int SET_PAGE_SIZE = 100;
     /** The most pages of communities, or of collections, one run reads. */
     static final int MAX_SET_PAGES = 50;
+    /** The page size items are listed through REST with (D378). */
+    static final int REST_PAGE_SIZE = 100;
+    /** The most pages one REST listing reads: a hundred thousand items. */
+    static final int MAX_REST_PAGES = 1000;
 
     private static final String DC = "dc";
     private static final String COMMUNITY_SET = "com_";
     private static final String COLLECTION_SET = "col_";
+    private static final String EMBEDDED = "_embedded";
+    private static final String HANDLE = "handle";
 
     private final String restUrl;
     private final String restHost;
     private final DumDSpaceRest rest;
     private final boolean fullText;
     private final String siteKey;
+    private final Listing listing;
 
     private final List<String> notes = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, String> scopes = new HashMap<>();
+    private final Map<String, String> communities = new HashMap<>();
     private Map<String, String> setNames;
 
     private DumDSpaceProfile(Builder builder) {
@@ -158,6 +169,7 @@ public final class DumDSpaceProfile {
         this.rest = builder.rest;
         this.fullText = builder.fullText;
         this.siteKey = builder.siteKey;
+        this.listing = builder.listing;
     }
 
     /**
@@ -171,6 +183,280 @@ public final class DumDSpaceProfile {
     /** The configured site key, empty when the source's host stands in. */
     public Optional<String> siteKey() {
         return Optional.ofNullable(siteKey);
+    }
+
+    /** How the source lists its items (roadmap D378). */
+    public Listing listing() {
+        return listing;
+    }
+
+    /**
+     * Where a DSpace source lists its items from (roadmap <strong>D378</strong>). DSpace serves
+     * OAI-PMH from a Solr core that only {@code dspace oai import} fills, so a repository can be
+     * full while its OAI endpoint lists nothing.
+     */
+    public enum Listing {
+        /** OAI-PMH only; an empty harvest while REST reports items ends the run partial. */
+        OAI,
+        /** The REST API's discovery search, on every run. */
+        REST,
+        /** OAI-PMH, and the REST API on a run from the start whose harvest listed nothing. */
+        AUTO;
+
+        /**
+         * The listing a configured value names; blank means {@link #AUTO}.
+         *
+         * @throws IllegalArgumentException for any other value
+         */
+        public static Listing of(String value) {
+            if (value == null || value.isBlank()) {
+                return AUTO;
+            }
+            for (Listing listing : values()) {
+                if (listing.name().equalsIgnoreCase(value.strip())) {
+                    return listing;
+                }
+            }
+            throw new IllegalArgumentException(
+                    "Unknown DSpace listing '%s': use oai, rest or auto".formatted(value.strip()));
+        }
+    }
+
+    /**
+     * What a REST listing gave: the items by content id, whether every page was read, the newest
+     * {@code lastModified} seen, and why it stopped when it did not finish.
+     */
+    record RestListing(Map<String, DumOaiPmhResponse.Item> items, boolean complete, String newest,
+            String failure) {
+    }
+
+    /**
+     * How many items REST's discovery search reports within the source's set, or empty when REST
+     * could not say — a lookup that failed is not a count of zero.
+     */
+    OptionalLong restItemCount(String set) {
+        try {
+            Optional<String> scope = scope(set);
+            if (set != null && scope.isEmpty()) {
+                return OptionalLong.empty();
+            }
+            DumDSpaceRest.Response response = rest.get(discoverUrl(scope.orElse(null), null, 0, 1, false),
+                    restHost);
+            if (!response.ok()) {
+                log.info("DSpace REST item count answered HTTP {}", response.status());
+                return OptionalLong.empty();
+            }
+            JSONObject page = searchResult(new JSONObject(response.body())).optJSONObject("page");
+            return page == null || !page.has("totalElements") ? OptionalLong.empty()
+                    : OptionalLong.of(page.optLong("totalElements"));
+        } catch (IOException | JSONException e) {
+            log.info("DSpace REST item count could not be read: {}", e.getMessage());
+            return OptionalLong.empty();
+        }
+    }
+
+    /**
+     * Lists the repository's items through REST's discovery search, sorted by
+     * {@code lastModified}, within the source's set, and only those modified since {@code fromDay}
+     * when one is given. Each item becomes the record its OAI-PMH harvest would have given:
+     * {@code oai:<repositoryIdentifier>:<handle>}, its metadata as {@code dim} fields, and its
+     * owning collection and that collection's community as set specs. An item with no handle is
+     * skipped, since it could not keep its id once OAI-PMH lists it.
+     */
+    RestListing listThroughRest(String repositoryIdentifier, String set, String fromDay) {
+        Map<String, DumOaiPmhResponse.Item> items = new LinkedHashMap<>();
+        String newest = null;
+        Optional<String> scope;
+        try {
+            scope = scope(set);
+        } catch (IOException | JSONException e) {
+            return new RestListing(items, false, null, "the set '%s' could not be resolved in REST: %s"
+                    .formatted(set, e.getMessage()));
+        }
+        if (set != null && scope.isEmpty()) {
+            return new RestListing(items, false, null, "the set '%s' names no community or collection REST knows"
+                    .formatted(set));
+        }
+        for (int page = 0; page < MAX_REST_PAGES; page++) {
+            String url = discoverUrl(scope.orElse(null), fromDay, page, REST_PAGE_SIZE, true);
+            JSONObject result;
+            try {
+                DumDSpaceRest.Response response = rest.get(url, restHost);
+                if (!response.ok()) {
+                    return new RestListing(items, false, newest,
+                            "page %d of the REST listing answered HTTP %d".formatted(page, response.status()));
+                }
+                result = searchResult(new JSONObject(response.body()));
+            } catch (IOException | JSONException e) {
+                return new RestListing(items, false, newest,
+                        "page %d of the REST listing failed: %s".formatted(page, e.getMessage()));
+            }
+            for (JSONObject object : embedded(result, "objects")) {
+                Optional<DumOaiPmhResponse.Item> item = restRecord(object, repositoryIdentifier);
+                if (item.isPresent()) {
+                    items.put(item.get().identifier(), item.get());
+                    newest = newer(newest, item.get().datestamp());
+                }
+            }
+            JSONObject paging = result.optJSONObject("page");
+            if (paging == null || page + 1 >= paging.optInt("totalPages", 0)) {
+                return new RestListing(items, true, newest, null);
+            }
+        }
+        return new RestListing(items, false, newest,
+                "the REST listing stopped after %d pages".formatted(MAX_REST_PAGES));
+    }
+
+    /** One search result as its OAI-PMH record; empty when it names no item with a handle. */
+    private Optional<DumOaiPmhResponse.Item> restRecord(JSONObject result, String repositoryIdentifier) {
+        JSONObject inline = result.optJSONObject(EMBEDDED);
+        JSONObject dso = inline == null ? null : inline.optJSONObject("indexableObject");
+        if (dso == null || dso.optString(HANDLE, "").isBlank()) {
+            return Optional.empty();
+        }
+        String id = "oai:" + repositoryIdentifier + ":" + dso.optString(HANDLE).strip();
+        return Optional.of(new DumOaiPmhResponse.Item(id, dso.optString("lastModified", null), false, Map.of(),
+                setsOf(dso.optString("uuid", "")), dimOf(dso.optJSONObject("metadata"))));
+    }
+
+    /** The later of two ISO instants as REST writes them; either may be absent. */
+    private static String newer(String a, String b) {
+        if (a == null) {
+            return b;
+        }
+        return b != null && b.compareTo(a) > 0 ? b : a;
+    }
+
+    private String discoverUrl(String scope, String fromDay, int page, int size, boolean sorted) {
+        StringBuilder url = new StringBuilder(restUrl).append("/discover/search/objects?dsoType=ITEM");
+        if (sorted) {
+            url.append("&sort=lastModified,ASC");
+        }
+        url.append("&page=").append(page).append("&size=").append(size);
+        if (scope != null) {
+            url.append("&scope=").append(URLEncoder.encode(scope, StandardCharsets.UTF_8));
+        }
+        if (fromDay != null) {
+            url.append("&query=").append(URLEncoder.encode("lastModified:[" + fromDay + "T00:00:00Z TO *]",
+                    StandardCharsets.UTF_8));
+        }
+        return url.toString();
+    }
+
+    private static JSONObject searchResult(JSONObject json) {
+        JSONObject embedded = json.optJSONObject("_embedded");
+        JSONObject result = embedded == null ? null : embedded.optJSONObject("searchResult");
+        return result == null ? new JSONObject() : result;
+    }
+
+    /**
+     * The uuid of the community or collection a {@code com_…} or {@code col_…} set spec names,
+     * looked up once per run; empty for no set, or for one REST does not know.
+     */
+    private synchronized Optional<String> scope(String set) throws IOException {
+        if (set == null) {
+            return Optional.empty();
+        }
+        if (scopes.containsKey(set)) {
+            return Optional.ofNullable(scopes.get(set));
+        }
+        String uuid = null;
+        Optional<String> handle = handleOfSet(set);
+        if (handle.isPresent()) {
+            DumDSpaceRest.Response response = rest.get(restUrl + "/pid/find?id="
+                    + URLEncoder.encode(handle.get(), StandardCharsets.UTF_8).replace("%2F", "/"), restHost);
+            if (response.ok()) {
+                String found = new JSONObject(response.body()).optString("uuid", "");
+                uuid = found.isBlank() ? null : found;
+            }
+        }
+        scopes.put(set, uuid);
+        return Optional.ofNullable(uuid);
+    }
+
+    /** The handle a {@code com_…} or {@code col_…} set spec was made from: {@code col_1_7} is {@code 1/7}. */
+    static Optional<String> handleOfSet(String set) {
+        String spec = set.strip();
+        if (!spec.startsWith(COMMUNITY_SET) && !spec.startsWith(COLLECTION_SET)) {
+            return Optional.empty();
+        }
+        String tail = spec.substring(COMMUNITY_SET.length());
+        int cut = tail.indexOf('_');
+        return cut <= 0 || cut == tail.length() - 1 ? Optional.empty()
+                : Optional.of(tail.substring(0, cut) + "/" + tail.substring(cut + 1));
+    }
+
+    /**
+     * The set specs a REST-listed item would carry in OAI-PMH: its owning collection's and that
+     * collection's parent community's, the latter read once per collection. A lookup that fails
+     * leaves the item without that facet rather than failing the listing.
+     */
+    private List<String> setsOf(String itemUuid) {
+        if (itemUuid.isBlank()) {
+            return List.of();
+        }
+        try {
+            DumDSpaceRest.Response owning = rest.get(restUrl + "/core/items/" + itemUuid + "/owningCollection",
+                    restHost);
+            if (!owning.ok()) {
+                return List.of();
+            }
+            JSONObject collection = new JSONObject(owning.body());
+            String collectionUuid = collection.optString("uuid", "");
+            String collectionHandle = collection.optString("handle", "");
+            List<String> sets = new ArrayList<>();
+            communityOf(collectionUuid).ifPresent(h -> sets.add(setSpec(COMMUNITY_SET, h)));
+            if (!collectionHandle.isBlank()) {
+                sets.add(setSpec(COLLECTION_SET, collectionHandle));
+            }
+            return sets;
+        } catch (IOException | JSONException e) {
+            log.info("DSpace item {} owning collection could not be read: {}", itemUuid, e.getMessage());
+            return List.of();
+        }
+    }
+
+    private synchronized Optional<String> communityOf(String collectionUuid) throws IOException {
+        if (collectionUuid.isBlank()) {
+            return Optional.empty();
+        }
+        if (!communities.containsKey(collectionUuid)) {
+            DumDSpaceRest.Response response = rest.get(
+                    restUrl + "/core/collections/" + collectionUuid + "/parentCommunity", restHost);
+            String handle = response.ok() ? new JSONObject(response.body()).optString("handle", "") : "";
+            communities.put(collectionUuid, handle.isBlank() ? null : handle);
+        }
+        return Optional.ofNullable(communities.get(collectionUuid));
+    }
+
+    /** A REST item's {@code metadata} map as the {@code dim} fields its OAI-PMH record would carry. */
+    static List<DumOaiPmhResponse.DimField> dimOf(JSONObject metadata) {
+        if (metadata == null) {
+            return List.of();
+        }
+        List<DumOaiPmhResponse.DimField> fields = new ArrayList<>();
+        for (String key : metadata.keySet()) {
+            String[] parts = key.split("\\.", 3);
+            if (parts.length >= 2) {
+                String qualifier = parts.length == 3 ? parts[2] : null;
+                valuesOf(metadata.optJSONArray(key)).forEach(text -> fields.add(
+                        new DumOaiPmhResponse.DimField(parts[0], parts[1], qualifier, text)));
+            }
+        }
+        return fields;
+    }
+
+    /** The non-blank {@code value}s of one REST metadata field, in order. */
+    private static List<String> valuesOf(JSONArray values) {
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; values != null && i < values.length(); i++) {
+            JSONObject value = values.optJSONObject(i);
+            String text = value == null ? "" : value.optString("value", "").strip();
+            if (!text.isEmpty()) {
+                texts.add(text);
+            }
+        }
+        return texts;
     }
 
     /** What went wrong in REST that a run should say: names it could not read. */
@@ -544,6 +830,7 @@ public final class DumDSpaceProfile {
         private final DumDSpaceRest rest;
         private boolean fullText = true;
         private String siteKey;
+        private Listing listing = Listing.AUTO;
 
         private Builder(String restUrl, DumDSpaceRest rest) {
             String url = restUrl == null ? "" : restUrl.strip();
@@ -570,6 +857,12 @@ public final class DumDSpaceProfile {
         /** The {@code site_key} every record carries; blank means the OAI-PMH base URL's host. */
         public Builder siteKey(String siteKey) {
             this.siteKey = siteKey == null || siteKey.isBlank() ? null : siteKey.strip();
+            return this;
+        }
+
+        /** Where the source lists its items from (D378); {@code null} means {@link Listing#AUTO}. */
+        public Builder listing(Listing listing) {
+            this.listing = listing == null ? Listing.AUTO : listing;
             return this;
         }
 

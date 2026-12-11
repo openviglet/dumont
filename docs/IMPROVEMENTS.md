@@ -203,32 +203,3 @@ a warning before anything is overwritten or removed.
 ## LVIII Releases and links match what the site describes
 
 ## LIX Academic repositories as sources (DSpace, OAI-PMH)
-
-### LIX.1 The DSpace profile lists through REST when OAI is empty (D378)
-
-A DSpace 9.2 catalog source (`oaiPmhProfile: dspace`, REST at `/server-<name>`) ends
-`indexAll` at once: OAI-PMH answers `noRecordsMatch` for every prefix, while
-`<dspaceRestUrl>/discover/search/objects?dsoType=ITEM` reports 247 items. DSpace serves
-OAI from a Solr core that only `dspace oai import` fills; the D369 note guesses this,
-but the run cannot tell it from an empty repository, and the owner has no workaround.
-
-What the connector should do:
-
-1. `dspaceListing`: `oai`, `rest` or `auto` (default). `auto` lists through REST only on a run
-   with no `from` whose harvest listed nothing while REST reports items; an incremental quiet
-   day never falls back.
-2. Same content id either way: `oai:<repositoryIdentifier>:<handle>`, from `Identify`. With no
-   `oai-identifier` there, REST listing is refused with a note, so filling OAI later never
-   duplicates the index.
-3. `discover/search/objects`, paged, sorted by `lastModified`, scoped to the configured set's
-   collection or community (`scope=`), same pacing and User-Agent. The item's `metadata` feeds
-   the existing `dim` mapping; community and collection come from `owningCollection`.
-4. Watermark: the newest `lastModified`. REST lists no deletions: removals leave by the full
-   run's sweep, as with `deletedRecord=no`.
-5. Outcome: REST listed it, `complete`, noting OAI listed nothing while REST reports N items.
-   Under `oai`, `partial` with that note. A finished REST listing is never `partial`: that
-   would block its sweep.
-6. The key goes through source export and import, the form and the docs page.
-
-Tests: incremental empty run, id equality across both paths, a REST page failing midway,
-an `Identify` with no `oai-identifier`, a configured set.

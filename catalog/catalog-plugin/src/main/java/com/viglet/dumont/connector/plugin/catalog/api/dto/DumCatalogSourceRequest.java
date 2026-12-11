@@ -53,6 +53,7 @@ public class DumCatalogSourceRequest {
     private Boolean oaiPmhFullText;
     private String oaiPmhProfile;
     private String dspaceRestUrl;
+    private String dspaceListing;
     private String siteKey;
     private Collection<String> turSNSites = new HashSet<>();
 }

@@ -174,6 +174,17 @@ class DumCatalogSourceApiTest {
         api.catalogSourceUpdate("a", req);
         assertThat(existing.getOaiPmhFullText()).isFalse();
         assertThat(existing.getOaiPmhWatermark()).isNull();
+
+        // D378: a watermark set by one listing means nothing to the other.
+        existing.setOaiPmhWatermark("2026-11-03T10:00:00Z");
+        req.setDspaceListing(" rest ");
+        api.catalogSourceUpdate("a", req);
+        assertThat(existing.getDspaceListing()).isEqualTo("rest");
+        assertThat(existing.getOaiPmhWatermark()).isNull();
+
+        existing.setOaiPmhWatermark("2026-11-04T10:00:00Z");
+        api.catalogSourceUpdate("a", req);
+        assertThat(existing.getOaiPmhWatermark()).as("the same listing keeps it").isNotNull();
     }
 
     @Test

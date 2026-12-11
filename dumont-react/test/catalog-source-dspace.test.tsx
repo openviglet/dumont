@@ -91,6 +91,28 @@ describe("D314: the catalog source form reads a repository as DSpace", () => {
     expect(put.mock.calls[0][1]).toMatchObject({ oaiPmhProfile: "dspace", oaiPmhFullText: false })
   })
 
+  it("D378: the item listing is a DSpace field, automatic by default", () => {
+    renderForm(SOURCE)
+    expect(screen.queryByRole("combobox", { name: "Item listing" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("switch", { name: "DSpace profile" }))
+
+    expect(screen.getByRole("combobox", { name: "Item listing" }).textContent)
+      .toContain("Automatic (OAI-PMH, with REST when the OAI index is empty)")
+  })
+
+  it("D378: keeps a chosen listing on save", async () => {
+    const put = vi.spyOn(axios, "put").mockResolvedValue({ data: SOURCE, status: 200 } as never)
+    const { container } = renderForm({ ...SOURCE, oaiPmhProfile: "dspace",
+      dspaceRestUrl: "https://repo.example/server/api", dspaceListing: "rest" })
+
+    expect(screen.getByRole("combobox", { name: "Item listing" }).textContent).toContain("Always through the REST API")
+    submit(container)
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    expect(put.mock.calls[0][1]).toMatchObject({ oaiPmhProfile: "dspace", dspaceListing: "rest" })
+  })
+
   it("refuses the profile without a REST URL", async () => {
     const put = vi.spyOn(axios, "put").mockResolvedValue({ data: SOURCE, status: 200 } as never)
     const { container } = renderForm(SOURCE)

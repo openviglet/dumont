@@ -64,6 +64,7 @@ public class DumCatalogExchangeProcess {
     private static final String OAI_PMH_FULL_TEXT = "oaiPmhFullText";
     private static final String OAI_PMH_PROFILE = "oaiPmhProfile";
     private static final String DSPACE_REST_URL = "dspaceRestUrl";
+    private static final String DSPACE_LISTING = "dspaceListing";
     private static final String SITE_KEY = "siteKey";
     private static final String SOURCES = "sources";
     private static final String ACCEPTED = "a JSON array of catalog sources, or an object with a \"sources\" array,"
@@ -104,6 +105,7 @@ public class DumCatalogExchangeProcess {
             }
             json.putOpt(OAI_PMH_PROFILE, source.getOaiPmhProfile());
             json.putOpt(DSPACE_REST_URL, source.getDspaceRestUrl());
+            json.putOpt(DSPACE_LISTING, source.getDspaceListing());
             json.putOpt(SITE_KEY, source.getSiteKey());
             array.put(json);
         }
@@ -213,6 +215,7 @@ public class DumCatalogExchangeProcess {
             source.setOaiPmhSet(json.optString(OAI_PMH_SET, null));
             source.setOaiPmhProfile(json.optString(OAI_PMH_PROFILE, null));
             source.setDspaceRestUrl(json.optString(DSPACE_REST_URL, null));
+            source.setDspaceListing(json.optString(DSPACE_LISTING, null));
             source.setSiteKey(json.optString(SITE_KEY, null));
             source.setOaiPmhFullText(json.has(OAI_PMH_FULL_TEXT) ? Boolean.valueOf(json.optBoolean(OAI_PMH_FULL_TEXT))
                     : DumCatalogSourceProvider.isDSpace(source) ? null : Boolean.FALSE);
