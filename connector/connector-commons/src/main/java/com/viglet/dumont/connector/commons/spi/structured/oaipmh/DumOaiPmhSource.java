@@ -217,6 +217,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
     private final boolean incrementalEnabled;
     private final DumOaiPmhFullTextFetcher fullText;
     private final DumDSpaceProfile dspace;
+    private final DumStructuredSchema schema;
     private final String host;
 
     private final List<String> notes = new ArrayList<>();
@@ -240,6 +241,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         this.incrementalEnabled = builder.incremental;
         this.fullText = builder.fullText;
         this.dspace = builder.dspace;
+        this.schema = (builder.dspace != null ? DumDSpaceProfile.SCHEMA : SCHEMA).withLabels(builder.labels);
         this.host = URI.create(this.baseUrl).getHost();
     }
 
@@ -264,7 +266,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
 
     @Override
     public DumStructuredSchema schema() {
-        return dspace != null ? DumDSpaceProfile.SCHEMA : SCHEMA;
+        return schema;
     }
 
     @Override
@@ -765,6 +767,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         private boolean incremental = true;
         private DumOaiPmhFullTextFetcher fullText;
         private DumDSpaceProfile dspace;
+        private Map<String, Map<String, String>> labels = Map.of();
 
         private Builder(String baseUrl, DumOaiPmhFetcher fetcher) {
             if (baseUrl == null || !(baseUrl.strip().regionMatches(true, 0, "http://", 0, 7)
@@ -845,7 +848,21 @@ public final class DumOaiPmhSource implements DumStructuredSource {
             return this;
         }
 
-        /** @throws IllegalArgumentException when the source has no name */
+        /**
+         * The source's own facet titles (roadmap D380), field name to locale to title, over the
+         * ones the schema ships: per locale, so a {@code pt_BR} title leaves the field's
+         * {@code en_US} as the schema has it. {@link #build()} refuses a field the schema does not
+         * declare and a locale key the field refuses.
+         */
+        public Builder labels(Map<String, Map<String, String>> labels) {
+            this.labels = labels == null ? Map.of() : labels;
+            return this;
+        }
+
+        /**
+         * @throws IllegalArgumentException when the source has no name, or a label names a field
+         *                                  the schema does not declare or a locale it cannot read
+         */
         public DumOaiPmhSource build() {
             if (sourceName == null || sourceName.isBlank()) {
                 throw new IllegalArgumentException("A source name is required");

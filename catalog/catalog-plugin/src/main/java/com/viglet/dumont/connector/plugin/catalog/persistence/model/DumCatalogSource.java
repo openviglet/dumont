@@ -159,6 +159,15 @@ public class DumCatalogSource implements Serializable {
     @Column(name = "oai_pmh_profile")
     private String oaiPmhProfile;
 
+    /**
+     * The source's own facet titles over the ones its OAI-PMH or DSpace schema ships (roadmap
+     * <strong>D380</strong>), as JSON: field name to locale to title, such as
+     * <code>{"community": {"pt_BR": "Programas"}}</code>. Blank keeps the schema's.
+     */
+    @Lob
+    @Column(name = "oai_pmh_labels")
+    private String oaiPmhLabels;
+
     /** The DSpace REST API base, such as {@code https://repo.example/server/api}; the DSpace profile only. */
     @Column(name = "dspace_rest_url", length = 2000)
     private String dspaceRestUrl;

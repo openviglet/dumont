@@ -206,34 +206,6 @@ a warning before anything is overwritten or removed.
 
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
 
-### LX.2 An OAI-PMH or DSpace source overrides its profile's facet titles (D380)
-
-The first half landed: `DumStructuredField` carries `labels` (validated, sent as
-`facetName`), the DSpace and Dublin Core schemas title every facet in en_US and pt_BR
-(`DumOaiPmhSource.titles`), and a JSON manifest field declares `labels`.
-
-What is left: an OAI-PMH or DSpace catalog source takes its schema from the profile
-(`DumOaiPmhSource.schema()` answers the static `SCHEMA` or `DumDSpaceProfile.SCHEMA`),
-so a repository whose communities are, say, "Programas" cannot title `community` that
-way, and a site in another language (es_ES) gets the English default.
-
-Expected:
-- `DumCatalogSource` carries `oaiPmhLabels`: field name to locale to title, stored as
-  JSON beside the other `oaiPmh*` settings, accepted by `DumCatalogSourceRequest`, and
-  carried by export and import (`DumCatalogExchangeProcess`);
-- `DumOaiPmhSource` answers a schema with those titles merged over the profile's, per
-  locale: a source's `pt_BR` replaces the profile's `pt_BR` and keeps its `en_US`;
-- a label for a field the profile does not declare, or a bad locale key, refuses the
-  save with the field or key named (`DumStructuredField` already validates keys);
-- the console's OAI-PMH card gets an editor only if the API alone proves too hard to
-  use; the API and import file come first.
-
-The same rules as the first half hold: labels land when a field is created, never over
-an operator's, and a change resends the source once (checksum).
-
-Tests: a source label overrides the profile's in that locale and keeps the others; an
-unknown field is refused; export then import keeps the labels.
-
 ### LX.3 An AEM run started by id goes through the run service (D381)
 
 D379 routed the Catalog, Database and Assets `/{id}/indexAll` through

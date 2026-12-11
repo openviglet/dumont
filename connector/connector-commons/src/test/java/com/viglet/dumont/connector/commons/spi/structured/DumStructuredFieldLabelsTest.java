@@ -18,6 +18,7 @@ package com.viglet.dumont.connector.commons.spi.structured;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -64,8 +65,8 @@ class DumStructuredFieldLabelsTest {
     @Test
     @DisplayName("A blank label is refused, and default is a key of its own")
     void aBlankLabelIsRefusedAndDefaultIsAccepted() {
-        assertThrows(IllegalArgumentException.class,
-                () -> DumStructuredField.builder("company").label("pt_BR", " ").build());
+        DumStructuredField.Builder blank = DumStructuredField.builder("company").label("pt_BR", " ");
+        assertThrows(IllegalArgumentException.class, blank::build);
         assertEquals("Company", DumStructuredField.builder("company")
                 .label(DumStructuredField.DEFAULT_LABEL, "Company").build().labels().get("default"));
     }
@@ -102,6 +103,47 @@ class DumStructuredFieldLabelsTest {
         assertNotEquals(plain.toAttributeSpec().getFacetName(), labelled.toAttributeSpec().getFacetName());
     }
 
+    @Test
+    @DisplayName("A source's titles replace the schema's in their locale and keep the others")
+    void aSourceTitleOverridesPerLocale() {
+        DumStructuredSchema relabelled = DumDSpaceProfile.SCHEMA.withLabels(
+                Map.of(DumDSpaceProfile.COMMUNITY, Map.of("pt_BR", "Programas", "es_ES", "Comunidad")));
+
+        Map<String, String> community = spec(relabelled, DumDSpaceProfile.COMMUNITY).getFacetName();
+        assertEquals("Programas", community.get("pt_BR"));
+        assertEquals("Comunidad", community.get("es_ES"));
+        assertEquals("Community", community.get("en_US"), "a locale the source does not name keeps the schema's");
+        assertEquals("Orientadores", spec(relabelled, DumDSpaceProfile.ADVISORS).getFacetName().get("pt_BR"));
+        assertEquals("Comunidade", spec(DumDSpaceProfile.SCHEMA, DumDSpaceProfile.COMMUNITY).getFacetName()
+                .get("pt_BR"), "the shared schema is not changed");
+    }
+
+    @Test
+    @DisplayName("A title for a field the schema does not declare, or a bad locale, is refused")
+    void anUnknownFieldOrBadLocaleIsRefused() {
+        Map<String, Map<String, String>> unknownField = Map.of("community", Map.of("pt_BR", "Programas"));
+        Map<String, Map<String, String>> dashedLocale = Map.of("subjects", Map.of("pt-BR", "Temas"));
+        DumStructuredSchema schema = DumOaiPmhSource.SCHEMA;
+
+        IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
+                () -> schema.withLabels(unknownField));
+        assertTrue(unknown.getMessage().contains("'community'"), unknown.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> schema.withLabels(dashedLocale));
+        assertSame(DumOaiPmhSource.SCHEMA, DumOaiPmhSource.SCHEMA.withLabels(Map.of()));
+    }
+
+    @Test
+    @DisplayName("An OAI-PMH source built with titles publishes them, and refuses bad ones when built")
+    void anOaiPmhSourceAppliesItsTitles() {
+        DumOaiPmhSource source = DumOaiPmhSource.builder("https://repo.example.org/oai", url -> "")
+                .sourceName("repository").labels(Map.of("subjects", Map.of("pt_BR", "Temas"))).build();
+
+        assertEquals("Temas", spec(source.schema(), "subjects").getFacetName().get("pt_BR"));
+        DumOaiPmhSource.Builder unknownField = DumOaiPmhSource.builder("https://repo.example.org/oai", url -> "")
+                .sourceName("repository").labels(Map.of("nothing", Map.of("pt_BR", "Nada")));
+        assertThrows(IllegalArgumentException.class, unknownField::build);
+    }
+
     private static String manifest(String fieldJson) {
         return """
                 { "name": "jobs", "request": { "url": "https://api.example.org/jobs?page={page}" },
@@ -124,11 +166,12 @@ class DumStructuredFieldLabelsTest {
     @Test
     @DisplayName("A manifest with a bad label is refused when it is read, not when it runs")
     void aManifestWithABadLabelIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> DumJsonApiManifest.parse(manifest(
-                "{ \"name\": \"company\", \"labels\": { \"pt-BR\": \"Empresa\" } }")));
-        assertThrows(IllegalArgumentException.class, () -> DumJsonApiManifest.parse(manifest(
-                "{ \"name\": \"company\", \"labels\": \"Empresa\" }")));
-        assertThrows(IllegalArgumentException.class, () -> DumJsonApiManifest.parse(manifest(
-                "{ \"name\": \"company\", \"labels\": { \"pt_BR\": 3 } }")));
+        String dashedLocale = manifest("{ \"name\": \"company\", \"labels\": { \"pt-BR\": \"Empresa\" } }");
+        String notAnObject = manifest("{ \"name\": \"company\", \"labels\": \"Empresa\" }");
+        String notText = manifest("{ \"name\": \"company\", \"labels\": { \"pt_BR\": 3 } }");
+
+        assertThrows(IllegalArgumentException.class, () -> DumJsonApiManifest.parse(dashedLocale));
+        assertThrows(IllegalArgumentException.class, () -> DumJsonApiManifest.parse(notAnObject));
+        assertThrows(IllegalArgumentException.class, () -> DumJsonApiManifest.parse(notText));
     }
 }

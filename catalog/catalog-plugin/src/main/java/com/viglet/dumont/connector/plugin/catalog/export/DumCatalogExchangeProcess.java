@@ -63,6 +63,7 @@ public class DumCatalogExchangeProcess {
     private static final String OAI_PMH_SET = "oaiPmhSet";
     private static final String OAI_PMH_FULL_TEXT = "oaiPmhFullText";
     private static final String OAI_PMH_PROFILE = "oaiPmhProfile";
+    private static final String OAI_PMH_LABELS = "oaiPmhLabels";
     private static final String DSPACE_REST_URL = "dspaceRestUrl";
     private static final String DSPACE_LISTING = "dspaceListing";
     private static final String SITE_KEY = "siteKey";
@@ -104,6 +105,9 @@ public class DumCatalogExchangeProcess {
                 json.put(OAI_PMH_FULL_TEXT, false);
             }
             json.putOpt(OAI_PMH_PROFILE, source.getOaiPmhProfile());
+            if (source.getOaiPmhLabels() != null && !source.getOaiPmhLabels().isBlank()) {
+                json.put(OAI_PMH_LABELS, asJson(source.getOaiPmhLabels()));
+            }
             json.putOpt(DSPACE_REST_URL, source.getDspaceRestUrl());
             json.putOpt(DSPACE_LISTING, source.getDspaceListing());
             json.putOpt(SITE_KEY, source.getSiteKey());
@@ -214,6 +218,8 @@ public class DumCatalogExchangeProcess {
             source.setOaiPmhMetadataPrefix(json.optString(OAI_PMH_METADATA_PREFIX, null));
             source.setOaiPmhSet(json.optString(OAI_PMH_SET, null));
             source.setOaiPmhProfile(json.optString(OAI_PMH_PROFILE, null));
+            // An embedded object or its text, like the manifest (D380).
+            source.setOaiPmhLabels(json.has(OAI_PMH_LABELS) ? json.get(OAI_PMH_LABELS).toString() : null);
             source.setDspaceRestUrl(json.optString(DSPACE_REST_URL, null));
             source.setDspaceListing(json.optString(DSPACE_LISTING, null));
             source.setSiteKey(json.optString(SITE_KEY, null));

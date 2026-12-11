@@ -129,8 +129,6 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- ⏳ **D380** (deps: —) **Facets a structured source provisions show their field names, in English, on a site in any language** — An OAI-PMH or DSpace source cannot replace its profile's facet titles with its own. → §LX.2
-
 ## Done when — D351
 
 - **Evidence and boundary are verified** Re-read the cited source and rendered routes,
@@ -146,12 +144,6 @@ This track has no remaining pending tasks.
   the in-memory one in the app, and a callback endpoint calls completeEnrichment; a test
   restarts the context between the pending run and the answer, and the record is
   published.
-
-## Done when — D380
-
-- **A catalog source's oaiPmhLabels replace its profile's facet titles per locale**
-  Saved, exported and imported with the source, and applied to the fields its first run
-  creates.
 
 ## Non-goals (do NOT add as tasks)
 

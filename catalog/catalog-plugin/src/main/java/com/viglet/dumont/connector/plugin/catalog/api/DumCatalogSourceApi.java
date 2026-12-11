@@ -148,6 +148,8 @@ public class DumCatalogSourceApi {
         existing.setOaiPmhSet(catalogSource.getOaiPmhSet());
         existing.setOaiPmhFullText(fullText);
         existing.setOaiPmhProfile(profile);
+        // Facet titles (D380) only apply to fields a run creates, so they never restart a harvest.
+        existing.setOaiPmhLabels(DumCatalogSourceProvider.blankToNull(catalogSource.getOaiPmhLabels()));
         existing.setDspaceRestUrl(catalogSource.getDspaceRestUrl());
         existing.setDspaceListing(DumCatalogSourceProvider.blankToNull(catalogSource.getDspaceListing()));
         existing.setSiteKey(catalogSource.getSiteKey());

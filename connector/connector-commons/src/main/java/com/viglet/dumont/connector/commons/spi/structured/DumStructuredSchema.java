@@ -102,6 +102,42 @@ public final class DumStructuredSchema {
         return customSorts;
     }
 
+    /**
+     * This schema with a source's own facet titles over the declared ones (roadmap
+     * <strong>D380</strong>), per locale: a title for {@code pt_BR} replaces the declared
+     * {@code pt_BR} and leaves the field's other locales as they are. Returns this schema when
+     * there is nothing to apply.
+     *
+     * @param labels field name to locale to title
+     * @throws IllegalArgumentException for a field this schema does not declare, or a locale key a
+     *                                  field refuses
+     */
+    public DumStructuredSchema withLabels(Map<String, Map<String, String>> labels) {
+        if (labels == null || labels.isEmpty()) {
+            return this;
+        }
+        labels.keySet().forEach(name -> {
+            if (!fields.containsKey(name)) {
+                throw new IllegalArgumentException("A label names the field '%s', which the schema does not declare; it declares %s"
+                        .formatted(name, String.join(", ", fields.keySet())));
+            }
+        });
+        Map<String, DumStructuredField> relabelled = new LinkedHashMap<>();
+        fields.forEach((name, field) -> {
+            Map<String, String> own = labels.get(name);
+            if (own == null || own.isEmpty()) {
+                relabelled.put(name, field);
+                return;
+            }
+            Map<String, String> merged = new LinkedHashMap<>(field.labels());
+            merged.putAll(own);
+            relabelled.put(name, new DumStructuredField(field.name(), field.type(), field.multiValued(),
+                    field.facet(), field.mandatory(), field.description(), field.embeddingRole(),
+                    field.searchWeight(), merged));
+        });
+        return new DumStructuredSchema(relabelled, customFacets, customSorts);
+    }
+
     public static final class Builder {
         private final Map<String, DumStructuredField> fields = new LinkedHashMap<>();
         private final Map<String, TurSNManifestCustomFacet> customFacets = new LinkedHashMap<>();

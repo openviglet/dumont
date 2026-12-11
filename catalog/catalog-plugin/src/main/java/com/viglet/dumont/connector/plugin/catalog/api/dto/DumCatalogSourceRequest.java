@@ -52,6 +52,7 @@ public class DumCatalogSourceRequest {
     private String oaiPmhSet;
     private Boolean oaiPmhFullText;
     private String oaiPmhProfile;
+    private String oaiPmhLabels;
     private String dspaceRestUrl;
     private String dspaceListing;
     private String siteKey;

@@ -121,6 +121,14 @@ The connector never invents values. A record missing a `mandatory` field is not 
 
 Viglet Turing titles a filter with the field's label in the search's language. The connector sends the labels a source declares when its first run creates the field on the SN site. The OAI-PMH and DSpace schemas come with English and Brazilian Portuguese titles for every facet (`subjects` is "Assuntos" on a `pt_BR` site), and a JSON API manifest declares its own with `labels`.
 
+An OAI-PMH or DSpace source can replace those titles with its own through `oaiPmhLabels`, a JSON object of field name to locale to title:
+
+```json
+"oaiPmhLabels": { "author": { "pt_BR": "Autoria" }, "community": { "pt_BR": "Programa" } }
+```
+
+Each title replaces the schema's in that locale only: above, `author` keeps "Authors" in `en_US`. A field the schema does not declare, or a locale written as `pt-BR`, stops the source from saving, and the error names the field or gives the spelling to use. The setting travels with the source's export and import. Changing it does not start a full harvest over.
+
 Labels are only written when a field is created. A field that already exists on the site keeps the titles it has, so a title you set in the Viglet Turing console is never overwritten. To give an existing field the connector's titles, set them in the console.
 
 The first run after a field's labels change sends every document of the source again once, because the labels are part of what the connector compares to skip unchanged documents.
@@ -158,6 +166,7 @@ A catalog source can harvest any OAI-PMH 2.0 repository instead of a JSON API: D
 | Metadata prefix | `oaiPmhMetadataPrefix` | `oai_dc` | The metadata format asked for. Only its Dublin Core (`dc:`) elements are read. |
 | Set | `oaiPmhSet` | none | One OAI set (a collection) to harvest instead of the whole repository. |
 | Full text from PDFs | `oaiPmhFullText` | off | Also read each record's PDF and add its text to `text`. See below. |
+| none (API and import only) | `oaiPmhLabels` | none | This source's own facet titles, replacing the schema's per locale. See [Facet titles](#facet-titles). |
 
 Each run follows `resumptionToken` to the end. The first run harvests everything and sweeps like any source. Later runs ask only for what changed since the last complete harvest (`from`, as a day), and do not sweep. A record the repository marks deleted leaves the index on that run. A repository that keeps no deletion records never reports them, so its removals leave on the next full harvest. Changing the address, the format, the set or the full-text switch starts over with a full harvest.
 

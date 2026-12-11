@@ -25,6 +25,12 @@ export type TurIntegrationCatalogSource = {
   oaiPmhFullText?: boolean;
   /** How the repository is read (D314): `generic` Dublin Core (the default) or `dspace`. */
   oaiPmhProfile?: "generic" | "dspace";
+  /**
+   * The source's own facet titles over its schema's (D380), as JSON text: field name to locale to
+   * title, e.g. `{"community": {"pt_BR": "Programas"}}`. Set through the API or an import file; the
+   * form carries it through a save untouched.
+   */
+  oaiPmhLabels?: string;
   /** The DSpace REST API base, e.g. `https://repo.example/server/api`; the DSpace profile only. */
   dspaceRestUrl?: string;
   /**

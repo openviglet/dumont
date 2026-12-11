@@ -263,6 +263,57 @@ class DumCatalogOaiPmhTest {
         DumCatalogSourceProvider.validateOaiPmh(source);
     }
 
+    /** D380: a source's own facet titles replace its profile's, one locale at a time. */
+    @Test
+    void aSourceTitleReplacesItsProfileTitleInThatLocaleOnly() {
+        DumCatalogSource source = dspace();
+        source.setOaiPmhLabels("""
+                {"author": {"pt_BR": "Autoria"}, "community": {"pt_BR": "Programa"}}
+                """);
+        DumCatalogSourceProvider.validateOaiPmh(source);
+
+        DumOaiPmhSource oaiPmh = provider(repositoryWith(source)).oaiPmhSource(source);
+        assertThat(oaiPmh.schema().field(DumOaiPmhSource.AUTHORS).orElseThrow().labels())
+                .containsEntry("pt_BR", "Autoria").containsEntry("en_US", "Authors");
+        assertThat(oaiPmh.schema().field("community").orElseThrow().labels())
+                .containsEntry("pt_BR", "Programa").containsEntry("default", "Community");
+    }
+
+    @Test
+    void validationRefusesTitlesForAnUndeclaredFieldOrInAnUnreadableShape() {
+        DumCatalogSource unknown = dspace();
+        unknown.setOaiPmhLabels("{\"autor\": {\"pt_BR\": \"Autoria\"}}");
+        assertThatThrownBy(() -> DumCatalogSourceProvider.validateOaiPmh(unknown))
+                .hasMessageContaining("'autor'");
+
+        DumCatalogSource malformed = dspace();
+        malformed.setOaiPmhLabels("{\"author\": \"Autoria\"}");
+        assertThatThrownBy(() -> DumCatalogSourceProvider.validateOaiPmh(malformed))
+                .hasMessageContaining("object of locale to title");
+
+        DumCatalogSource badLocale = dspace();
+        badLocale.setOaiPmhLabels("{\"author\": {\"pt-BR\": \"Autoria\"}}");
+        assertThatThrownBy(() -> DumCatalogSourceProvider.validateOaiPmh(badLocale))
+                .hasMessageContaining("pt_BR");
+    }
+
+    @Test
+    void aSourcesTitlesTravelThroughAnExportAndAnImport() {
+        DumCatalogSource source = dspace();
+        source.setOaiPmhLabels("{\"author\": {\"pt_BR\": \"Autoria\"}}");
+        DumCatalogSourceRepository exporting = mock(DumCatalogSourceRepository.class);
+        when(exporting.findAll()).thenReturn(List.of(source));
+        String exported = new DumCatalogExchangeProcess(exporting).exportJson();
+
+        DumCatalogSourceRepository importing = mock(DumCatalogSourceRepository.class);
+        when(importing.findByName("repo")).thenReturn(Optional.empty());
+        new DumCatalogExchangeProcess(importing).importFromString(exported);
+        ArgumentCaptor<DumCatalogSource> saved = ArgumentCaptor.forClass(DumCatalogSource.class);
+        verify(importing).save(saved.capture());
+        assertThat(DumCatalogSourceProvider.oaiPmhLabels(saved.getValue()))
+                .isEqualTo(Map.of("author", Map.of("pt_BR", "Autoria")));
+    }
+
     @Test
     void theDSpaceFieldsTravelThroughAnExportAndAnImport() {
         DumCatalogSource source = dspace();

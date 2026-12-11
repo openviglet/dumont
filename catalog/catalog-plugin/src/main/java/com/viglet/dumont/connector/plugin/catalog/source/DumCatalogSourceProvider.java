@@ -224,6 +224,7 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
                 .set(source.getOaiPmhSet())
                 .fullText(fullText && !dspace ? oaiPmhFullTextFetcher : null)
                 .dspace(dspace ? dspaceProfile(source, dspaceRest, fullText) : null)
+                .labels(oaiPmhLabels(source))
                 .sourceName(source.getName())
                 .providerName(DumCatalogPlugin.PROVIDER_NAME)
                 .siteNames(source.getTurSNSites() == null ? List.of() : List.copyOf(source.getTurSNSites()))
@@ -256,7 +257,46 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
         DumOaiPmhSource.builder(source.getOaiPmhBaseUrl(), url -> "")
                 .sourceName(notBlank(source.getName()) ? source.getName() : "unnamed")
                 .dspace(isDSpace(source) ? dspaceProfile(source, VALIDATION_ONLY, false) : null)
+                .labels(oaiPmhLabels(source))
                 .build();
+    }
+
+    /**
+     * A source's own facet titles (roadmap D380), read from its {@code oaiPmhLabels} JSON: field
+     * name to locale to title. Empty when the source declares none.
+     *
+     * @throws IllegalArgumentException naming the problem, when the JSON is not that shape
+     */
+    public static Map<String, Map<String, String>> oaiPmhLabels(DumCatalogSource source) {
+        String text = blankToNull(source.getOaiPmhLabels());
+        if (text == null) {
+            return Map.of();
+        }
+        JSONObject root;
+        try {
+            root = new JSONObject(text);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(
+                    "oaiPmhLabels must be a JSON object of field name to locale to title: " + e.getMessage(), e);
+        }
+        Map<String, Map<String, String>> labels = new LinkedHashMap<>();
+        for (String field : root.keySet()) {
+            JSONObject titles = root.optJSONObject(field);
+            if (titles == null) {
+                throw new IllegalArgumentException(
+                        "oaiPmhLabels for '%s' must be an object of locale to title".formatted(field));
+            }
+            Map<String, String> byLocale = new LinkedHashMap<>();
+            for (String locale : titles.keySet()) {
+                if (!(titles.get(locale) instanceof String title)) {
+                    throw new IllegalArgumentException(
+                            "oaiPmhLabels for '%s' in '%s' must be text".formatted(field, locale));
+                }
+                byLocale.put(locale, title);
+            }
+            labels.put(field, byLocale);
+        }
+        return labels;
     }
 
     /** What validation builds a DSpace profile with: it is never asked anything. */
