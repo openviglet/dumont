@@ -206,57 +206,60 @@ a warning before anything is overwritten or removed.
 
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
 
-### LX.1 A run reports its state (D{id}) (D379)
+### LX.1 Every run start goes through the run service and reports its state (D379)
 
-An education site drives a catalog source (the DSpace profile, D314, listing through
-REST under D378) from a script: `PUT /api/v2/catalog/source/{id}` then `GET
-/api/v2/catalog/source/{id}/indexAll`, which answers at once. The script then has to
-know when the run is over, to check the index (count, duplicates, withdrawn items gone).
+A script starts a catalog source (DSpace profile, D314, D378) with `GET
+/api/v2/catalog/source/{id}/indexAll`, which answers at once, then must know when the
+run is over.
 
-Nothing tells it. `indexAll` returns no run id; no endpoint reports a source's run as
-queued, running or finished, with its counts; `GET
-/api/v2/connector/monitoring/indexing/ coverage/{source}` answers `[]` for this source
-after a run ended; `ConnectorApi` keeps `RunStart.ALREADY_RUNNING` internally but only
-surfaces it when a second run is refused. `monitoring/indexing/{source}` and
-`stats/count` answer empty for a catalog source.
+Finished runs are already reported: `GET /api/v2/connector/monitoring/indexing/stats/
+{source}` returns start, end, document count, `partial`, notes and warnings. It answered
+empty here because the run never reached `DumConnectorRunService`. Each plugin's own
+`/{id}/indexAll` calls `plugin.indexAll` directly: catalog (`DumCatalogIndexer`), AEM,
+DB and Assets alike. So that start takes no run lock (a second call runs the source
+twice, what D124 and D128 closed for `index/{name}/all`) and no `trackIndexingStart`, so
+`completeIndexingStats` writes no row. And no endpoint reads `isProcessing`, so a run in
+progress looks like no run at all.
 
-The workaround polls the Turing site's document count every 20 s and calls the run done
-after three equal counts (the consumer's `tools/dumont/fontes.py`). It is wrong: with
-about five seconds per item and payloads sent in batches of 50, the count sits still for
-minutes mid-run, and the script stopped at 50 of 247 items, reporting success. It now
-waits much longer, which costs every short delta run the same wait.
+Polling the site's document count instead stopped at 50 of 247: batches of 50 keep it
+still for minutes.
 
-Expected: `indexAll` (and the other run starters) answer with a run id, and `GET
-/api/v2/connector/run/{source}` (or by id) returns state (queued, running, finished,
-aborted), started and ended times, items seen, sent, skipped (with reasons, such as the
-missing-title skips) and removed. The console's run view can read the same record. A
-test: start a run, poll until finished, and the counts match the items the fixture
-lists.
+Expected:
+- every plugin's `/{id}/indexAll` (and reindex where it exists) starts through
+  `DumConnectorRunService`: 409 with the `already running` body while a run holds the
+  source, 200 with the shared `status` body otherwise (today's empty body becomes one,
+  which no caller can have depended on);
+- `GET /api/v2/connector/run/{source}`: `running` or `idle`, the current run's start,
+  and the last finished stats row, counts only where the loop already keeps them.
 
-### LX.2 Provisioned facets carry labels per locale (D{id}) (D380)
+Tests: a second start while one runs answers 409 for each plugin API; a run started
+through the catalog API leaves a stats row; the run endpoint reads `running`, then
+`idle` with the row the fixture's item count matches.
 
-An education site harvests its DSpace repository with the catalog plugin (D314, D378)
-into a pt_BR SN site. Dumont provisions the profile's fields on the site (D340):
-`advisors`, `subjects`, `community`, `collection`, `publisher`, `language`, `type`, as
-facets.
+### LX.2 Structured fields carry facet labels per locale (D380)
 
-On the search (`GET /api/sn/educacao/search?q=*&_setlocale=pt_BR`), the widget labels
-them "Advisors", "Subjects", "Community", "Collection", "Publisher", "Language" and
-"Type": the field ext rows carry `facetLocales: []` and `facetName: null`, so Turing
-falls back to the name. Nothing in the catalog source's JSON, the DSpace profile or
-`DumStructuredField` (name, type, description, no label) lets the source say
-"Orientação" or "Comunidade". The `description` provisioned ("dc.contributor.advisor*",
-"The names of the record's com_ sets") is metadata for an operator, not a label for a
-visitor.
+A DSpace source (D314, D378) on a pt_BR SN site provisions `advisors`, `community` and
+its other facets (D340), and the widget titles them "Advisors", "Community": the field
+exts carry no `facetLocales` and no `facetName`, so Turing falls back to the name.
 
-Workaround: the consumer's lab setup PUTs `facetLocales` on each field ext after the
-first harvest (`/api/sn/{site}/field/ext/{id}`), the way it already sets labels for its
-WordPress fields. Whether the next provisioning keeps them is not checked by Dumont
-either.
+Turing's side exists: `TurSNJobAttributeSpec.facetName` (a `default` key plus one per
+locale) travels in the manifest, and `TurSNFieldProvisioner` writes it as `facetLocales`
+when it creates a field. The gap is Dumont's: `DumStructuredField` has no labels and
+`toAttributeSpec()` sends no `facetName`.
 
-Expected: a field in a structured schema carries labels per locale (`labels: {"pt_BR":
-"Orientação", "en_US": "Advisors"}`), the DSpace and OAI profiles ship labels for their
-fields in the languages Turing ships, a source's JSON can override them, and
-provisioning writes them as `facetLocales` without overwriting a label an operator set
-in the console. A test: provision the DSpace profile on a pt_BR site and read
-"Orientação" in the widget.
+Expected:
+- `DumStructuredField` carries `labels` (locale to text), sent as `facetName`, for
+  every structured source;
+- the DSpace and Dublin Core profiles ship en_US and pt_BR labels, and a source's JSON
+  manifest can declare or override `labels` per field;
+- a locale key is validated in Dumont (`pt-BR` refused, naming `pt_BR`).
+
+Dumont does not ask for `convergeFields`, so labels land when a field is created and an
+operator's label is never overwritten. An existing field stays unlabelled until Turing
+T1469 lets a manifest fill only missing labels; Dumont sends that flag once it exists.
+
+`DumJobItemChecksum` hashes `facetName`, so the first run after the change resends every
+document of those sources once; the release note says so.
+
+Tests: provision the DSpace profile on a new pt_BR site and read "Orientação" in the
+widget; a JSON label overrides the profile's; a bad locale key is refused.

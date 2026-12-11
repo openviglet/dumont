@@ -107,6 +107,8 @@ This track has no remaining pending tasks.
 
 ## Track P — Connector run control
 
+- 📋 **D379** (deps: —) **A run started from a plugin's own source API takes no run lock, leaves no stats row, and nothing reports it in progress** — Two calls run one source twice, and a script polling the index count called a 50-of-247 harvest finished. → §LX.1
+
 ## Track Q — Builds from released dependencies
 
 ## Track R — API access and credential handling
@@ -127,8 +129,7 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- 📋 **D379** (deps: —) **A script that starts a source's run cannot tell when it ends: no API reports a run's state or counts** — Scripts guess from the index count and call a half-done harvest finished, so checks run on partial data. → §LX.1
-- 📋 **D380** (deps: —) **Facets a DSpace or OAI source provisions show their field names, in English, on a site in any language** — A pt_BR site shows Advisors and Community as filter titles, and the source has no way to label them. → §LX.2
+- 📋 **D380** (deps: —) **Facets a structured source provisions show their field names, in English, on a site in any language** — A pt_BR site shows Advisors and Community as filter titles, and the source has no way to label them. → §LX.2
 
 ## Done when — D351
 
