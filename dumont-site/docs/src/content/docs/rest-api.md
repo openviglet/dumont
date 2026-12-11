@@ -113,7 +113,7 @@ Tells you whether a source is running now, and how its last finished run ended. 
 | `startedAt`, `operation` | The current run's start and kind (`INDEX_ALL`, `REINDEX_ALL`). `null` when idle. |
 | `lastRun` | The most recent finished run, as [Indexing Statistics](#indexing-statistics) lists it: `partial` is `true` for a run that stopped before reaching everything, and `notes` says why. `null` before the first run. |
 
-`404` when no connector plugin manages a source with this name. Every full run is counted here: one started from this API, from the scheduler, or from a connector's own `/{id}/indexAll` (Catalog, Database, Assets).
+`404` when no connector plugin manages a source with this name. Every full run is counted here: one started from this API, from the scheduler, or from a connector's own `/{id}/indexAll` (AEM, Catalog, Database, Assets).
 
 ---
 
@@ -648,7 +648,7 @@ DELETE /api/v2/aem/source/{id}
 GET /api/v2/aem/source/{id}/indexAll
 ```
 
-Triggers an asynchronous full indexing operation for the specified AEM source.
+Starts a full run of the source and answers at once with `{"status": "sent"}`. It is the same run `index/{name}/all` starts, under the same lock: `409` (`already running`) while a run of the source is in progress, `404` for an unknown id. Poll [run state](#run-state) to know when it ends.
 
 #### Get Empty Structure
 

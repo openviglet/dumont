@@ -33,6 +33,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -47,6 +48,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.aem.DumAemPluginProcess;
 import com.viglet.dumont.connector.plugin.aem.api.dto.DumAemSourceRequest;
 import com.viglet.dumont.connector.plugin.aem.export.DumAemExchangeProcess;
@@ -390,19 +392,34 @@ class DumAemSourceApiTest {
     class SourceIndexAllTests {
 
         @Test
-        @DisplayName("Should trigger async index all")
-        void shouldTriggerAsyncIndexAll() {
-            // Given
-            String sourceId = "source-1";
-            doNothing().when(dumAemPluginProcess).indexAllByIdAsync(sourceId);
+        @DisplayName("D381: a started run answers 200 with its status")
+        void aStartedRunAnswersOk() {
+            when(dumAemPluginProcess.indexAllById("source-1")).thenReturn(Optional.of(RunStart.STARTED));
 
-            // When
-            ResponseEntity<Object> result = api.sourceIndexAll(sourceId);
+            ResponseEntity<Map<String, String>> result = api.sourceIndexAll("source-1");
 
-            // Then
-            assertNotNull(result);
             assertEquals(HttpStatus.OK, result.getStatusCode());
-            verify(dumAemPluginProcess, times(1)).indexAllByIdAsync(sourceId);
+            assertEquals(Map.of("status", "sent"), result.getBody());
+        }
+
+        @Test
+        @DisplayName("D381: a start while a run holds the source answers 409")
+        void aSourceAlreadyRunningAnswersConflict() {
+            when(dumAemPluginProcess.indexAllById("source-1"))
+                    .thenReturn(Optional.of(RunStart.ALREADY_RUNNING));
+
+            ResponseEntity<Map<String, String>> result = api.sourceIndexAll("source-1");
+
+            assertEquals(HttpStatus.CONFLICT, result.getStatusCode());
+            assertEquals(Map.of("status", "already running"), result.getBody());
+        }
+
+        @Test
+        @DisplayName("D381: an unknown id answers 404")
+        void anUnknownIdAnswersNotFound() {
+            when(dumAemPluginProcess.indexAllById("missing")).thenReturn(Optional.empty());
+
+            assertEquals(HttpStatus.NOT_FOUND, api.sourceIndexAll("missing").getStatusCode());
         }
     }
 

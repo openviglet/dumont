@@ -17,12 +17,15 @@
 package com.viglet.dumont.connector.plugin.aem;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.aem.api.DumAemAttributeIndex;
 import com.viglet.dumont.connector.plugin.aem.api.DumAemPathList;
 import com.viglet.dumont.connector.plugin.aem.command.IndexingCommand;
@@ -30,6 +33,7 @@ import com.viglet.dumont.connector.plugin.aem.command.IndexingCommandFactory;
 import com.viglet.dumont.connector.plugin.aem.context.DumAemSession;
 import com.viglet.dumont.connector.plugin.aem.executor.IndexingExecutor;
 import com.viglet.dumont.connector.plugin.aem.handler.DependencyHandler;
+import com.viglet.dumont.connector.plugin.aem.impl.DumAemPlugin;
 import com.viglet.dumont.connector.plugin.aem.persistence.model.DumAemSource;
 import com.viglet.dumont.connector.plugin.aem.service.DumAemSessionService;
 import com.viglet.dumont.connector.plugin.aem.service.DumAemSourceService;
@@ -53,44 +57,39 @@ public class DumAemPluginProcess {
         private final IndexingCommandFactory commandFactory;
         private final IndexingExecutor executor;
         private final DependencyHandler dependencyHandler;
+        private final DumAemPlugin aemPlugin;
+        private final DumConnectorRunStarter runStarter;
 
         public DumAemPluginProcess(
                         DumAemSourceService sourceService,
                         DumAemSessionService sessionService,
                         IndexingCommandFactory commandFactory,
                         IndexingExecutor executor,
-                        DependencyHandler dependencyHandler) {
+                        DependencyHandler dependencyHandler,
+                        DumAemPlugin aemPlugin,
+                        DumConnectorRunStarter runStarter) {
                 this.sourceService = sourceService;
                 this.sessionService = sessionService;
                 this.commandFactory = commandFactory;
                 this.executor = executor;
                 this.dependencyHandler = dependencyHandler;
+                this.aemPlugin = aemPlugin;
+                this.runStarter = runStarter;
         }
 
         /**
-         * Indexes all content from a source by name (async).
-         * 
-         * @param sourceName the source name
-         */
-        @Async
-        public void indexAllByNameAsync(String sourceName) {
-                sourceService.getDumAemSourceByName(sourceName)
-                                .ifPresentOrElse(
-                                                this::indexAll,
-                                                () -> log.error("Source '{}' not found", sourceName));
-        }
-
-        /**
-         * Indexes all content from a source by ID (async).
-         * 
+         * Starts a full run of the source with this id (roadmap <strong>D381</strong>): the
+         * structured run the console and the scheduler start, under the connector's lock, tracked
+         * so that {@code stats/{source}} and {@code run/{source}} show it. A complete run counts
+         * toward the once pattern's {@code onceTimes} (D344) where that run ends.
+         *
          * @param id the source ID
+         * @return empty when no source has the id; otherwise whether the run began or one already
+         *         holds the source
          */
-        @Async
-        public void indexAllByIdAsync(String id) {
-                sourceService.getDumAemSourceById(id)
-                                .ifPresentOrElse(
-                                                this::indexAll,
-                                                () -> log.error("Source with ID '{}' not found", id));
+        public Optional<RunStart> indexAllById(String id) {
+                return sourceService.getDumAemSourceById(id)
+                                .map(source -> runStarter.startIndexAllInBackground(aemPlugin, source.getName()));
         }
 
         /**
@@ -162,21 +161,6 @@ public class DumAemPluginProcess {
         }
 
         /**
-         * Indexes all content from a source with exclusive lock.
-         * 
-         * @param source the AEM source configuration
-         */
-        public void indexAll(DumAemSource source) {
-                DumAemSession session = sessionService.getDumAemSession(source, false);
-                IndexingCommand command = commandFactory.createIndexAllCommand(session);
-                // D344: a full run that ran to the end counts toward the once pattern's onceTimes.
-                // One skipped as already running, or one that threw, does not.
-                if (executor.executeExclusive(command)) {
-                        sourceService.recordFullRun(source);
-                }
-        }
-
-        /**
          * Executes standalone indexing for specific paths.
          */
         private void executeStandaloneIndexing(DumAemSource source, DumAemPathList pathList) {
@@ -186,24 +170,5 @@ public class DumAemPluginProcess {
                 IndexingCommand command = commandFactory.createIndexPathsCommand(session, paths);
                 executor.executeStandalone(command,
                                 () -> dependencyHandler.processDependencies(session, paths));
-        }
-
-        /**
-         * Checks if a source is currently being indexed exclusively.
-         * 
-         * @param sourceName the source name
-         * @return true if the source is running
-         */
-        public boolean isSourceRunning(String sourceName) {
-                return executor.isRunning(sourceName);
-        }
-
-        /**
-         * Gets the count of currently running exclusive indexing processes.
-         * 
-         * @return the count
-         */
-        public int getRunningSourcesCount() {
-                return executor.getRunningCount();
         }
 }

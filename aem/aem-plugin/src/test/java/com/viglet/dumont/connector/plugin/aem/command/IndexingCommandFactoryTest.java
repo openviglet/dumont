@@ -33,7 +33,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.viglet.dumont.connector.aem.commons.context.DumAemConfiguration;
-import com.viglet.dumont.connector.plugin.aem.command.impl.IndexAllCommand;
 import com.viglet.dumont.connector.plugin.aem.command.impl.IndexPathsCommand;
 import com.viglet.dumont.connector.plugin.aem.context.DumAemSession;
 import com.viglet.dumont.connector.plugin.aem.navigator.AemNodeNavigator;
@@ -65,28 +64,6 @@ class IndexingCommandFactoryTest {
                 .source("test-source-id")
                 .configuration(configuration)
                 .build();
-    }
-
-    @Nested
-    @DisplayName("createIndexAllCommand Tests")
-    class CreateIndexAllCommandTests {
-
-        @Test
-        @DisplayName("Should create IndexAllCommand")
-        void shouldCreateIndexAllCommand() {
-            IndexingCommand command = factory.createIndexAllCommand(session);
-
-            assertNotNull(command);
-            assertTrue(command instanceof IndexAllCommand);
-        }
-
-        @Test
-        @DisplayName("Should return command with correct session")
-        void shouldReturnCommandWithCorrectSession() {
-            IndexingCommand command = factory.createIndexAllCommand(session);
-
-            assertEquals(session, command.getSession());
-        }
     }
 
     @Nested

@@ -205,32 +205,3 @@ a warning before anything is overwritten or removed.
 ## LIX Academic repositories as sources (DSpace, OAI-PMH)
 
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
-
-### LX.3 An AEM run started by id goes through the run service (D381)
-
-D379 routed the Catalog, Database and Assets `/{id}/indexAll` through
-`DumConnectorRunService`. AEM's could not follow in the same change, because it runs a
-different path: `DumAemSourceApi.sourceIndexAll` calls
-`DumAemPluginProcess.indexAllByIdAsync`, which builds a legacy `IndexingCommand` and
-runs it through `IndexingExecutor.executeExclusive`. That executor keeps its own lock
-(`runningSources`), not the connector's, and D344's `recordFullRun` hangs off its
-answer. `index/{name}/all` for the same source runs `DumAemPlugin.indexAll`, the
-structured path, under the connector's lock.
-
-So for an AEM source:
-- a start by id and a start by name do not see each other's lock, so both can run at
-  once;
-- a run started by id tracks no start, so `stats/{source}` and `run/{source}` never show
-  it;
-- a start the executor skips as already running still answers `200`, with an empty body.
-
-Expected: decide which of the two AEM paths is the full run. If the structured path is
-(the console and the scheduler already use it), `/{id}/indexAll` resolves the source and
-calls `DumConnectorRunStarter.startIndexAllInBackground` like the other connectors, and
-`recordFullRun` moves to where that path ends a complete run. If the legacy path must
-stay, `executeExclusive` takes the connector's lock and tracks the start instead of its
-own set. Either way the answer is `{"status": "sent"}`, `409` and `404` as for the
-others.
-
-Tests: a start by id while a start by name runs answers `409`; a run by id leaves a
-stats row; a full run by id still counts toward the once pattern's `onceTimes` (D344).

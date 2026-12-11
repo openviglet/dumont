@@ -107,8 +107,6 @@ This track has no remaining pending tasks.
 
 ## Track P — Connector run control
 
-- 📋 **D381** (deps: —) **An AEM run started by source id keeps its own lock, leaves no stats row, and answers 200 when skipped** — Starting one AEM source by id and by name runs it twice, and a script cannot tell a skipped start from one that began. → §LX.3
-
 ## Track Q — Builds from released dependencies
 
 ## Track R — API access and credential handling

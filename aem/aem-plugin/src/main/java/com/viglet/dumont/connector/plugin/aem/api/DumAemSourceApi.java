@@ -21,6 +21,7 @@ package com.viglet.dumont.connector.plugin.aem.api;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +43,8 @@ import com.viglet.dumont.connector.aem.commons.bean.DumAemFetchStrategy;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import com.viglet.dumont.connector.commons.DumSourceNames;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.aem.DumAemPluginProcess;
 import com.viglet.dumont.connector.plugin.aem.api.dto.DumAemSourceRequest;
 import com.viglet.dumont.connector.plugin.aem.export.DumAemExchangeProcess;
@@ -238,10 +241,18 @@ public class DumAemSourceApi {
         return dumAemSource;
     }
 
+    /**
+     * Starts a full run of the source with this id (roadmap <strong>D381</strong>), as
+     * {@code index/{name}/all} does: {@code 409} while a run holds the source, {@code 404} for an
+     * unknown id.
+     */
     @GetMapping("{id}/indexAll")
-    public ResponseEntity<Object> sourceIndexAll(@PathVariable String id) {
-        dumAemPluginProcess.indexAllByIdAsync(id);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, String>> sourceIndexAll(@PathVariable String id) {
+        return dumAemPluginProcess.indexAllById(id)
+                .map(start -> ResponseEntity
+                        .status(start == RunStart.ALREADY_RUNNING ? HttpStatus.CONFLICT : HttpStatus.OK)
+                        .body(DumConnectorRunStarter.statusBody(start)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     /**

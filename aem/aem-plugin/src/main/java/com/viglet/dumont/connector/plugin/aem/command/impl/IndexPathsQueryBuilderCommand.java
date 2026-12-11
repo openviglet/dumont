@@ -37,8 +37,7 @@ import lombok.extern.slf4j.Slf4j;
  * <p>
  * For each input path, descendants matching the configured content type are
  * discovered in pages and processed in parallel via a {@link ForkJoinPool}.
- * Mirrors the pipeline used by {@link IndexAllQueryBuilderCommand} but scoped
- * to the input subtree.
+ * The pipeline is scoped to the input subtree.
  *
  * @author Alexandre Oliveira
  * @since 2026.2

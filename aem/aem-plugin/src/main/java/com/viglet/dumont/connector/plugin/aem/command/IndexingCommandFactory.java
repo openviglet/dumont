@@ -21,8 +21,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.viglet.dumont.connector.aem.commons.bean.DumAemEvent;
-import com.viglet.dumont.connector.plugin.aem.command.impl.IndexAllCommand;
-import com.viglet.dumont.connector.plugin.aem.command.impl.IndexAllQueryBuilderCommand;
 import com.viglet.dumont.connector.plugin.aem.command.impl.IndexPathsCommand;
 import com.viglet.dumont.connector.plugin.aem.command.impl.IndexPathsQueryBuilderCommand;
 import com.viglet.dumont.connector.plugin.aem.context.DumAemSession;
@@ -56,21 +54,6 @@ public class IndexingCommandFactory {
         this.jobService = jobService;
         this.queryBuilderEnabled = queryBuilderEnabled;
         this.parallelism = parallelism;
-    }
-
-    /**
-     * Creates a command to index all content from a source.
-     * Uses QueryBuilder API when enabled, otherwise uses infinity.json traversal.
-     *
-     * @param session the AEM session
-     * @return the index all command
-     */
-    public IndexingCommand createIndexAllCommand(DumAemSession session) {
-        if (useQueryBuilder(session)) {
-            log.info("Using QueryBuilder strategy for source: {}", session.getSource());
-            return new IndexAllQueryBuilderCommand(session, nodeNavigator, parallelism);
-        }
-        return new IndexAllCommand(session, nodeNavigator);
     }
 
     /**

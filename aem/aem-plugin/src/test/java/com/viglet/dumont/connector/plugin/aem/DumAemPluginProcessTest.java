@@ -17,13 +17,12 @@
 
 package com.viglet.dumont.connector.plugin.aem;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -38,6 +37,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.viglet.dumont.connector.aem.commons.bean.DumAemEvent;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
+import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.plugin.aem.api.DumAemPathList;
 import com.viglet.dumont.connector.plugin.aem.api.DumAemAttributeIndex;
 import com.viglet.dumont.connector.plugin.aem.command.IndexingCommand;
@@ -45,6 +46,7 @@ import com.viglet.dumont.connector.plugin.aem.command.IndexingCommandFactory;
 import com.viglet.dumont.connector.plugin.aem.context.DumAemSession;
 import com.viglet.dumont.connector.plugin.aem.executor.IndexingExecutor;
 import com.viglet.dumont.connector.plugin.aem.handler.DependencyHandler;
+import com.viglet.dumont.connector.plugin.aem.impl.DumAemPlugin;
 import com.viglet.dumont.connector.plugin.aem.persistence.model.DumAemSource;
 import com.viglet.dumont.connector.plugin.aem.service.DumAemSessionService;
 import com.viglet.dumont.connector.plugin.aem.service.DumAemSourceService;
@@ -69,6 +71,12 @@ class DumAemPluginProcessTest {
     private DependencyHandler dependencyHandler;
 
     @Mock
+    private DumAemPlugin aemPlugin;
+
+    @Mock
+    private DumConnectorRunStarter runStarter;
+
+    @Mock
     private DumAemSource dumAemSource;
 
     @Mock
@@ -86,85 +94,43 @@ class DumAemPluginProcessTest {
                 sessionService,
                 commandFactory,
                 executor,
-                dependencyHandler);
+                dependencyHandler,
+                aemPlugin,
+                runStarter);
     }
 
     @Nested
-    @DisplayName("indexAllByNameAsync Tests")
-    class IndexAllByNameAsyncTests {
+    @DisplayName("indexAllById Tests")
+    class IndexAllByIdTests {
 
         @Test
-        @DisplayName("Should index all when source is found by name")
-        void shouldIndexAllWhenSourceFoundByName() {
-            String sourceName = "test-source";
-            when(sourceService.getDumAemSourceByName(sourceName))
-                    .thenReturn(Optional.of(dumAemSource));
-            when(sessionService.getDumAemSession(any(DumAemSource.class), any(Boolean.class)))
-                    .thenReturn(dumAemSession);
-            when(commandFactory.createIndexAllCommand(any())).thenReturn(indexingCommand);
+        @DisplayName("D381: a start by id runs the structured plugin through the run starter")
+        void startsTheStructuredRunThroughTheRunStarter() {
+            when(sourceService.getDumAemSourceById("source-123")).thenReturn(Optional.of(dumAemSource));
+            when(dumAemSource.getName()).thenReturn("site");
+            when(runStarter.startIndexAllInBackground(aemPlugin, "site")).thenReturn(RunStart.STARTED);
 
-            assertDoesNotThrow(() -> dumAemPluginProcess.indexAllByNameAsync(sourceName));
-        }
-
-        @Test
-        @DisplayName("Should log error when source is not found by name")
-        void shouldLogErrorWhenSourceNotFoundByName() {
-            String sourceName = "non-existent-source";
-            when(sourceService.getDumAemSourceByName(sourceName))
-                    .thenReturn(Optional.empty());
-
-            assertDoesNotThrow(() -> dumAemPluginProcess.indexAllByNameAsync(sourceName));
-
+            assertEquals(Optional.of(RunStart.STARTED), dumAemPluginProcess.indexAllById("source-123"));
             verify(sessionService, never()).getDumAemSession(any(DumAemSource.class), any(Boolean.class));
         }
-    }
-
-    @Nested
-    @DisplayName("indexAllByIdAsync Tests")
-    class IndexAllByIdAsyncTests {
 
         @Test
-        @DisplayName("Should index all when source is found by ID")
-        void shouldIndexAllWhenSourceFoundById() {
-            String sourceId = "source-123";
-            when(sourceService.getDumAemSourceById(sourceId))
-                    .thenReturn(Optional.of(dumAemSource));
-            when(sessionService.getDumAemSession(any(DumAemSource.class), any(Boolean.class)))
-                    .thenReturn(dumAemSession);
-            when(commandFactory.createIndexAllCommand(any())).thenReturn(indexingCommand);
+        @DisplayName("D381: a start while a run holds the source reports it as already running")
+        void reportsARunAlreadyHoldingTheSource() {
+            when(sourceService.getDumAemSourceById("source-123")).thenReturn(Optional.of(dumAemSource));
+            when(dumAemSource.getName()).thenReturn("site");
+            when(runStarter.startIndexAllInBackground(aemPlugin, "site")).thenReturn(RunStart.ALREADY_RUNNING);
 
-            assertDoesNotThrow(() -> dumAemPluginProcess.indexAllByIdAsync(sourceId));
+            assertEquals(Optional.of(RunStart.ALREADY_RUNNING), dumAemPluginProcess.indexAllById("source-123"));
         }
 
         @Test
-        @DisplayName("Should log error when source is not found by ID")
-        void shouldLogErrorWhenSourceNotFoundById() {
-            String sourceId = "non-existent-id";
-            when(sourceService.getDumAemSourceById(sourceId))
-                    .thenReturn(Optional.empty());
+        @DisplayName("An unknown id starts nothing")
+        void anUnknownIdStartsNothing() {
+            when(sourceService.getDumAemSourceById("non-existent-id")).thenReturn(Optional.empty());
 
-            assertDoesNotThrow(() -> dumAemPluginProcess.indexAllByIdAsync(sourceId));
-
-            verify(sessionService, never()).getDumAemSession(any(DumAemSource.class), any(Boolean.class));
-        }
-    }
-
-    @Nested
-    @DisplayName("indexAll Tests")
-    class IndexAllTests {
-
-        @Test
-        @DisplayName("Should create session and execute index all command")
-        void shouldCreateSessionAndExecuteCommand() {
-            when(sessionService.getDumAemSession(any(DumAemSource.class), any(Boolean.class)))
-                    .thenReturn(dumAemSession);
-            when(commandFactory.createIndexAllCommand(dumAemSession)).thenReturn(indexingCommand);
-
-            dumAemPluginProcess.indexAll(dumAemSource);
-
-            verify(sessionService).getDumAemSession(dumAemSource, false);
-            verify(commandFactory).createIndexAllCommand(dumAemSession);
-            verify(executor).executeExclusive(indexingCommand);
+            assertEquals(Optional.empty(), dumAemPluginProcess.indexAllById("non-existent-id"));
+            verifyNoInteractions(runStarter);
         }
     }
 
@@ -180,7 +146,9 @@ class DumAemPluginProcessTest {
                     sessionService,
                     commandFactory,
                     executor,
-                    dependencyHandler);
+                    dependencyHandler,
+                    aemPlugin,
+                    runStarter);
 
             assertNotNull(process);
         }
@@ -276,21 +244,6 @@ class DumAemPluginProcessTest {
             dumAemPluginProcess.sentToIndexStandalone(sourceName, pathList);
 
             verify(sourceService, never()).getDumAemSourceByName(any());
-        }
-    }
-
-    @Nested
-    @DisplayName("Executor delegation Tests")
-    class ExecutorDelegationTests {
-
-        @Test
-        @DisplayName("isSourceRunning and getRunningSourcesCount delegate to the executor")
-        void delegatesToExecutor() {
-            when(executor.isRunning("src")).thenReturn(true);
-            when(executor.getRunningCount()).thenReturn(3);
-
-            assertTrue(dumAemPluginProcess.isSourceRunning("src"));
-            assertEquals(3, dumAemPluginProcess.getRunningSourcesCount());
         }
     }
 }

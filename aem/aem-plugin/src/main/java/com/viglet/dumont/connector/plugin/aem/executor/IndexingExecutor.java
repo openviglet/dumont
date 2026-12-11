@@ -15,9 +15,6 @@
 
 package com.viglet.dumont.connector.plugin.aem.executor;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-
 import org.springframework.stereotype.Component;
 
 import com.viglet.dumont.connector.commons.DumConnectorContext;
@@ -27,8 +24,8 @@ import com.viglet.dumont.connector.plugin.aem.context.DumAemSession;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Executor for indexing commands with concurrency control.
- * Prevents duplicate executions for the same source using a thread-safe set.
+ * Executor for standalone indexing commands, the paths an event or a request names. A full run
+ * is the structured run, under the connector's lock (roadmap D381).
  * 
  * @author Alexandre Oliveira
  * @since 2026.1
@@ -38,40 +35,9 @@ import lombok.extern.slf4j.Slf4j;
 public class IndexingExecutor {
 
     private final DumConnectorContext connectorContext;
-    private final Set<String> runningSources = ConcurrentHashMap.newKeySet();
 
     public IndexingExecutor(DumConnectorContext connectorContext) {
         this.connectorContext = connectorContext;
-    }
-
-    /**
-     * Executes a command that requires exclusive access to a source.
-     * Only one instance of indexing can run per source at a time.
-     * 
-     * @param command the command to execute
-     * @return true if executed, false if skipped due to running process
-     */
-    public boolean executeExclusive(IndexingCommand command) {
-        String source = command.getSession().getSource();
-
-        if (!runningSources.add(source)) {
-            log.warn("Skipping {}. Source '{}' is already being processed.",
-                    command.getDescription(), source);
-            return false;
-        }
-
-        try {
-            log.info("Starting exclusive execution: {}", command.getDescription());
-            command.execute();
-            return true;
-        } catch (Exception e) {
-            log.error("Error executing {}: {}", command.getDescription(), e.getMessage(), e);
-            throw e;
-        } finally {
-            finish(command.getSession(), false);
-            runningSources.remove(source);
-            log.info("Completed exclusive execution: {}", command.getDescription());
-        }
     }
 
     /**
@@ -113,24 +79,5 @@ public class IndexingExecutor {
         connectorContext.finishIndexing(session, standalone);
         log.info("Finished indexing for source: {} (standalone={})",
                 session.getSource(), standalone);
-    }
-
-    /**
-     * Checks if a source is currently being processed with exclusive lock.
-     * 
-     * @param source the source name
-     * @return true if the source is running
-     */
-    public boolean isRunning(String source) {
-        return runningSources.contains(source);
-    }
-
-    /**
-     * Gets the count of currently running sources.
-     * 
-     * @return the number of running sources
-     */
-    public int getRunningCount() {
-        return runningSources.size();
     }
 }

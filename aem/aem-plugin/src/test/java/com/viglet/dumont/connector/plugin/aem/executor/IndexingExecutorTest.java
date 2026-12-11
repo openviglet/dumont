@@ -17,12 +17,12 @@
 
 package com.viglet.dumont.connector.plugin.aem.executor;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doNothing;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -62,32 +63,29 @@ class IndexingExecutorTest {
     }
 
     @Nested
-    @DisplayName("executeExclusive Tests")
-    class ExecuteExclusiveTests {
+    @DisplayName("executeStandalone Tests")
+    class ExecuteStandaloneTests {
 
         @Test
-        @DisplayName("Should execute command successfully")
-        void shouldExecuteCommandSuccessfully() {
-            doNothing().when(command).execute();
+        @DisplayName("Runs the command, then the post-action, then finishes standalone")
+        void runsTheCommandThenThePostActionThenFinishes() {
+            Runnable postAction = org.mockito.Mockito.mock(Runnable.class);
 
-            boolean result = executor.executeExclusive(command);
+            executor.executeStandalone(command, postAction);
 
-            assertTrue(result);
-            verify(command).execute();
+            InOrder order = inOrder(command, postAction, connectorContext);
+            order.verify(command).execute();
+            order.verify(postAction).run();
+            order.verify(connectorContext).finishIndexing(session, true);
         }
 
         @Test
-        @DisplayName("Should return false when source is already processing")
-        void shouldReturnFalseWhenSourceIsAlreadyProcessing() {
-            // First execution - start but don't complete
-            doAnswer(invocation -> {
-                // Attempt second execution while first is running
-                boolean secondResult = executor.executeExclusive(command);
-                assertFalse(secondResult);
-                return null;
-            }).when(command).execute();
+        @DisplayName("A failing command is not finished and rethrows")
+        void aFailingCommandRethrows() {
+            doThrow(new IllegalStateException("boom")).when(command).execute();
 
-            executor.executeExclusive(command);
+            assertThrows(IllegalStateException.class, () -> executor.executeStandalone(command));
+            verify(connectorContext, never()).finishIndexing(session, true);
         }
     }
 

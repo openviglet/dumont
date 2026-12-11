@@ -68,14 +68,14 @@ When enabled, the connector queries the QueryBuilder endpoint instead of walking
 GET http://localhost:4502/bin/querybuilder.json?path=/content/wknd&type=cq:Page&p.hits=slim&p.limit=500&p.offset=0
 ```
 
-Each page of discovered paths is immediately processed in parallel using a configurable thread pool: the full path list is never held in memory.
+A full run collects every matching path first, then fetches them with `dumont.reactive.parallelism` workers (see [Concurrency](#concurrency)). A recursive update of specific paths processes each page of results as it arrives, on `aem.querybuilder.parallelism` threads.
 
 **Enable it** by adding the following properties to `application.yaml` or as JVM arguments:
 
 ```yaml
 dumont:
   aem.querybuilder: true
-  aem.querybuilder.parallelism: 10   # number of parallel threads (default)
+  aem.querybuilder.parallelism: 10   # threads for a recursive path update (default)
 ```
 
 Or via command-line:
@@ -533,7 +533,7 @@ The connector supports two execution modes:
 
 | Mode | When | Behavior |
 |---|---|---|
-| **Exclusive** | Full crawl (`indexAll`) | Only one full crawl per source at a time |
+| **Exclusive** | Full crawl (`indexAll`) | One full crawl per source at a time, whether the console, the scheduler or the API started it. A second start answers `409` |
 | **Standalone** | Specific paths (event-driven / manual) | Multiple concurrent updates allowed |
 
 Reactive (parallel) processing can be enabled for large sites:
@@ -543,7 +543,7 @@ dumont.reactive.indexing=true
 dumont.reactive.parallelism=10
 ```
 
-When using **QueryBuilder discovery**, parallelism is controlled separately via `dumont.aem.querybuilder.parallelism` (default `10`). See [Content Discovery Strategies](#content-discovery-strategies) above.
+A full run fetches with these workers whichever discovery it uses. With **QueryBuilder discovery**, a recursive update of specific paths runs on `dumont.aem.querybuilder.parallelism` threads instead (default `10`). See [Content Discovery Strategies](#content-discovery-strategies) above.
 
 ---
 
