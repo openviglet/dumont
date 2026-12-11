@@ -263,7 +263,8 @@ class DumDSpaceProfileTest {
     // --- D378: an OAI index that was never filled ----------------------------------------------
 
     private static final String COUNT = REST + "/discover/search/objects?dsoType=ITEM&page=0&size=1";
-    private static final String LIST = REST + "/discover/search/objects?dsoType=ITEM&sort=lastModified,ASC";
+    /** Sorted by accession date: DSpace offers no lastModified sort and answers 422 to one. */
+    private static final String LIST = REST + "/discover/search/objects?dsoType=ITEM&sort=dc.date.accessioned,ASC";
 
     @Test
     void anEmptyOaiIndexIsListedThroughRestUnderTheIdsOaiWouldIssue() {
@@ -311,7 +312,7 @@ class DumDSpaceProfileTest {
         assertEquals(List.of(), source.discover());
         assertFalse(source.discoveryComplete());
         assertTrue(source.runNotes().getFirst().contains("the REST API reports 2 items"));
-        assertEquals(0, rest.calls("sort=lastModified"), "nothing is listed through REST");
+        assertEquals(0, rest.calls("sort="), "nothing is listed through REST");
     }
 
     @Test
@@ -334,7 +335,18 @@ class DumDSpaceProfileTest {
         assertEquals(List.of(), source.discover());
         assertFalse(source.discoveryComplete());
         assertTrue(source.runNotes().getFirst().contains("Identify declares no oai-identifier"));
-        assertEquals(0, rest.calls("sort=lastModified"));
+        assertEquals(0, rest.calls("sort="));
+    }
+
+    @Test
+    void anInstallThatRefusesTheSortIsListedUnsorted() {
+        rest.json.put(COUNT, searchPage(1, 1));
+        rest.status.put(LIST + "&page=0&size=100", 422);
+        rest.json.put(REST + "/discover/search/objects?dsoType=ITEM&page=0&size=100", searchPage(1, 1, item7()));
+        DumOaiPmhSource source = source(DumDSpaceProfile.Listing.AUTO, new InMemory(null));
+
+        assertEquals(List.of(ID), source.discover());
+        assertTrue(source.discoveryComplete());
     }
 
     @Test

@@ -144,6 +144,8 @@ public final class DumDSpaceProfile {
     static final int REST_PAGE_SIZE = 100;
     /** The most pages one REST listing reads: a hundred thousand items. */
     static final int MAX_REST_PAGES = 1000;
+    /** The sort that keeps REST's pages stable: DSpace's default discovery configuration offers it. */
+    static final String REST_SORT = "dc.date.accessioned,ASC";
 
     private static final String DC = "dc";
     private static final String COMMUNITY_SET = "com_";
@@ -240,7 +242,7 @@ public final class DumDSpaceProfile {
             if (set != null && scope.isEmpty()) {
                 return OptionalLong.empty();
             }
-            DumDSpaceRest.Response response = rest.get(discoverUrl(scope.orElse(null), null, 0, 1, false),
+            DumDSpaceRest.Response response = rest.get(discoverUrl(scope.orElse(null), null, 0, 1, null),
                     restHost);
             if (!response.ok()) {
                 log.info("DSpace REST item count answered HTTP {}", response.status());
@@ -256,32 +258,48 @@ public final class DumDSpaceProfile {
     }
 
     /**
-     * Lists the repository's items through REST's discovery search, sorted by
-     * {@code lastModified}, within the source's set, and only those modified since {@code fromDay}
-     * when one is given. Each item becomes the record its OAI-PMH harvest would have given:
+     * Lists the repository's items through REST's discovery search, sorted by accession date,
+     * within the source's set, and only those modified since {@code fromDay} when one is given.
+     * Each item becomes the record its OAI-PMH harvest would have given:
      * {@code oai:<repositoryIdentifier>:<handle>}, its metadata as {@code dim} fields, and its
      * owning collection and that collection's community as set specs. An item with no handle is
      * skipped, since it could not keep its id once OAI-PMH lists it.
+     *
+     * <p>
+     * The sort only keeps pages stable while the listing runs: an item's accession date never
+     * changes, where its {@code lastModified} does, and DSpace offers no {@code lastModified} sort
+     * (it answers 422). An install whose discovery configuration drops
+     * {@value #REST_SORT} as well is listed unsorted.
      */
     RestListing listThroughRest(String repositoryIdentifier, String set, String fromDay) {
-        Map<String, DumOaiPmhResponse.Item> items = new LinkedHashMap<>();
-        String newest = null;
         Optional<String> scope;
         try {
             scope = scope(set);
         } catch (IOException | JSONException e) {
-            return new RestListing(items, false, null, "the set '%s' could not be resolved in REST: %s"
+            return new RestListing(Map.of(), false, null, "the set '%s' could not be resolved in REST: %s"
                     .formatted(set, e.getMessage()));
         }
         if (set != null && scope.isEmpty()) {
-            return new RestListing(items, false, null, "the set '%s' names no community or collection REST knows"
-                    .formatted(set));
+            return new RestListing(Map.of(), false, null,
+                    "the set '%s' names no community or collection REST knows".formatted(set));
         }
+        RestListing sorted = listPages(repositoryIdentifier, scope.orElse(null), fromDay, REST_SORT);
+        return sorted != null ? sorted : listPages(repositoryIdentifier, scope.orElse(null), fromDay, null);
+    }
+
+    /** The listing's pages under one sort; {@code null} when the first page refuses that sort. */
+    private RestListing listPages(String repositoryIdentifier, String scope, String fromDay, String sort) {
+        Map<String, DumOaiPmhResponse.Item> items = new LinkedHashMap<>();
+        String newest = null;
         for (int page = 0; page < MAX_REST_PAGES; page++) {
-            String url = discoverUrl(scope.orElse(null), fromDay, page, REST_PAGE_SIZE, true);
+            String url = discoverUrl(scope, fromDay, page, REST_PAGE_SIZE, sort);
             JSONObject result;
             try {
                 DumDSpaceRest.Response response = rest.get(url, restHost);
+                if (sort != null && page == 0 && (response.status() == 400 || response.status() == 422)) {
+                    log.info("DSpace REST refused the sort {} (HTTP {}); listing unsorted", sort, response.status());
+                    return null;
+                }
                 if (!response.ok()) {
                     return new RestListing(items, false, newest,
                             "page %d of the REST listing answered HTTP %d".formatted(page, response.status()));
@@ -327,10 +345,10 @@ public final class DumDSpaceProfile {
         return b != null && b.compareTo(a) > 0 ? b : a;
     }
 
-    private String discoverUrl(String scope, String fromDay, int page, int size, boolean sorted) {
+    private String discoverUrl(String scope, String fromDay, int page, int size, String sort) {
         StringBuilder url = new StringBuilder(restUrl).append("/discover/search/objects?dsoType=ITEM");
-        if (sorted) {
-            url.append("&sort=lastModified,ASC");
+        if (sort != null) {
+            url.append("&sort=").append(sort);
         }
         url.append("&page=").append(page).append("&size=").append(size);
         if (scope != null) {
