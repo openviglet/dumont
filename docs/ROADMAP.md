@@ -121,6 +121,8 @@ This track has no remaining pending tasks.
 
 ## Track W — Enrichment by external services
 
+- ⏳ **D358** (deps: D370 ✅) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — Left: a JPA store that survives restarts and a REST callback by correlation id, whose contract is now decided. → §LIV.1
+
 ## Track X — Source configuration moves between instances
 
 ## Done when — D358

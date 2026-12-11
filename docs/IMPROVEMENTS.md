@@ -128,34 +128,32 @@ wait for its answer without holding the run.
 ### LIV.1 No asynchronous enrichment (D358)
 
 Met while designing a document classification service that the assets connector is meant
-to call for every new or changed file.
+to call for every new or changed file; classifying one can take minutes.
 
-The natural hook is a `DumEnricher` in the `DumEnrichmentChain`: it runs after
-extraction and before publish, and its contributions are grounded through the schema.
-But `enrich(source, record)` is synchronous. Classifying a document can take minutes
-(page OCR, several model calls, an escalation), which even D370's pool cannot absorb,
-and a timeout publishes the document without its classification.
+Shipped: an enricher may answer `DumPending`, the chain holds the record, keeps it alive
+through the sweep, reuses the correlation id on a re-run, and a per-source limit
+publishes it without the contribution. `completeEnrichment` applies an answer. All of it
+in memory, and no plugin wires a store yet.
 
-Build an asynchronous path:
+Left, with the contract decided (2026-12-11):
 
-- an enricher may answer "pending" with a correlation id instead of contributions;
-- Dumont persists the pending record (or its id) and continues the run;
-- the service calls back, or Dumont polls, with the contributions;
-- Dumont merges them through the same schema-bound builder and publishes; the run record
-  shows how many are pending and for how long;
-- a record with no answer is published without the contributions after a configurable
-  time, or held, per source.
+- a JPA `DumPendingEnrichmentStore` with a unique index on the correlation id, so a wait
+  survives a restart;
+- `POST /api/v2/connector/enrichment/{correlationId}`, authenticated by the API `Key`
+  header like every `/api/**` call; the body is a map of field to value in the source's
+  schema, merged through the schema-bound builder as any enricher's contribution, and an
+  unknown field is refused;
+- the id alone finds source, record and enricher; an unknown id answers `404`, and one
+  whose wait expired or whose record was deleted answers `410`, the answer dropped;
+- the store wired into the plugins that run enrichment, with the wait limit per source in
+  their configuration;
+- no answer within the limit publishes without the contribution, as today.
 
-Edges, as tests:
+Callback only: a service that cannot reach Dumont is not served by this line.
 
-- a pending record is kept alive by the run's deindex sweep, as D104 keeps unchanged ids;
-- pending state survives a restart;
-- a re-run while a record is pending reuses its correlation id rather than submitting
-  again;
-- a callback for a record deleted since is dropped;
-- the preview cannot wait, so it shows the record as pending.
-
-No workaround written yet: the consumer waits on this line for its Dumont integration.
+Edges, as tests: a pending record survives a restart and is answered over REST; a late
+answer gets `410`; a callback for a deleted record is dropped; the preview shows the
+record as pending.
 
 ## LV Source configuration moves between instances
 
