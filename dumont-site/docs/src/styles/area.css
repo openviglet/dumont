@@ -6,7 +6,7 @@
 
 :root,
 ::backdrop {
-  --sl-font: "Plus Jakarta Sans", system-ui, sans-serif;
+  --sl-font: "Inter Variable", "Inter", system-ui, sans-serif;
   --sl-font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
@@ -356,4 +356,11 @@ samp {
   height: 1px;
   flex: 1;
   background: var(--border);
+}
+
+/* D351: display type on the page title and section headings, as on the site. */
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+h1#_top {
+  font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
 }

@@ -64,7 +64,8 @@ export default defineConfig({
         ThemeProvider: "./src/components/ThemeProvider.astro",
       },
       head: [
-        // The site's type pair, from the same Google Fonts request its index.html makes.
+        // JetBrains Mono, from the same Google Fonts request the site's index.html makes. Inter and
+        // Plus Jakarta Sans come bundled with the design system, through src/tokens.css (D351).
         { tag: "link", attrs: { rel: "preconnect", href: "https://fonts.googleapis.com" } },
         {
           tag: "link",
@@ -74,7 +75,7 @@ export default defineConfig({
           tag: "link",
           attrs: {
             rel: "stylesheet",
-            href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap",
+            href: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap",
           },
         },
         { tag: "meta", attrs: { name: "theme-color", content: "#0f766e" } },

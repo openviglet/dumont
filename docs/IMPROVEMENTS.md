@@ -57,34 +57,6 @@ partial degradation visible and the sidecar→native parity gate (D11) measurabl
 manual, and D16 (field-level provenance) made every published field traceable — all shipped,
 completing the trust track. Track F (semantics) follows the RAG maturity on the Turing side.
 
-### I.3 A consistent visual contract with viglet.org (D351)
-
-Surfaces and chips landed (hero, page hero, AEM band, CTA, flow panel, nav and docs
-metadata). Left: the tokens and fonts.
-
-dumont-site does not depend on @viglet/viglet-design-system. Its tokens.css already
-aliases the shadcn names (--background, --primary, --ring, ...) onto --vg-*, so
-src/tokens.css becomes an import plus Dumont's keys: --vg-primary-base and -dark with
-their foregrounds, --vg-accent-from/-to/-text/-text-dark and the --vg-brand set, all
-teal; the hand-made green-grey neutrals go, so the ground is the hub's. fonts.css brings
-Inter for UI and Plus Jakarta Sans as --font-brand on h1/h2, as viglet.org sets them;
-JetBrains Mono is not bundled and keeps its Google Fonts link. Docs read the same file
-through customCss, so they follow with no second edit. Use tokens.css and fonts.css, not
-the ./styles Tailwind bundle, which overrides arbitrary responsive utilities.
-
-Blocked on install (2026-11-09): pnpm add in dumont-site fails with
-ERR_PNPM_EXOTIC_SUBDEP. xlsx is a required peer of the design system, and the workspace
-overrides xlsx to the SheetJS CDN tarball (D134), which blockExoticSubdeps refuses for a
-package that does not declare it. dumont-react declares that tarball directly. Do not
-relax blockExoticSubdeps and do not add xlsx to a site that never uses it: the fix is
-the design system listing xlsx under peerDependenciesMeta as optional, as it already
-does for @resvg/resvg-js and react-router-dom.
-
-Acceptance: compare home, one solution page, a feature page, docs overview and article
-at 390/768/1440 pixels, light/dark and reduced motion. Preserve real demos, code
-examples, contrast, keyboard focus and original URLs. No framework migration or forced
-orange product branding.
-
 ## IX. Cross-cutting decisions & restrictions
 
 These constrain every task above:
