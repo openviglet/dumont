@@ -166,6 +166,38 @@ Validates content differences between the source and the search index. Used by t
 
 ---
 
+### Answer an Asynchronous Enrichment
+
+```
+POST /api/v2/connector/enrichment/{correlationId}
+```
+
+Delivers the result of an enricher that finishes later, such as page OCR or a batch of model calls.
+When such an enricher submits its work, it receives a correlation id from its service and the
+record waits: it is not published, and the document it published before stays in the index. The
+service posts its answer here under that id. Viglet Dumont stores it and re-indexes the record in
+the background, with the answered fields merged into it.
+
+The wait is kept in the connector's database, so it survives a restart. If no answer arrives within
+[`dumont.enrichment.pending-limit`](/docs/configuration-reference/#llm-enrichment), the next run
+publishes the record without those fields, and an answer that arrives after that is dropped.
+
+| Parameter | Location | Description |
+|---|---|---|
+| `correlationId` | Path | The id the enricher's service was given when the work was submitted |
+| *(body)* | JSON | The answered fields, keyed by the source's field names, e.g. `{"label": "finance"}` |
+
+Like every `/api` call, the request carries the `Key` header.
+
+| Status | Meaning |
+|---|---|
+| `202` | `{"status": "accepted"}`: stored, and the record is being re-indexed |
+| `400` | `{"status": "undeclared fields", "fields": [...]}`: the body names fields the source does not declare. Nothing was stored, so the service can correct the answer and send it again |
+| `404` | No enrichment ever waited under that id |
+| `410` | The wait is over: its limit passed, the record left the source, or an answer was already merged. The answer is dropped |
+
+---
+
 ## Orphan Reports
 
 Base path: `/api/v2/connector/orphans`
@@ -362,7 +394,9 @@ POST /api/v2/connector/source/infer/preview?sampleSize=20
 Extracts a bounded sample through the same discover → extract → enrich path a real run uses, and
 reports what would happen: per-field coverage, records that would be skipped for a missing
 mandatory field, and a diff against the last full index (added, changed, removed, and fields that
-would go newly empty), plus a schema diff. **Writes nothing.**
+would go newly empty), plus a schema diff. A sampled record that waits on an asynchronous enricher
+carries `"pending": true` and `"wouldIndex": false`: a run holds it back until the enricher's
+service [answers](#answer-an-asynchronous-enrichment). **Writes nothing.**
 
 | Parameter | Location | Default | Description |
 |---|---|---|---|

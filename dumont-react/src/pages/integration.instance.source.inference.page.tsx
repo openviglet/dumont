@@ -427,6 +427,7 @@ function PreviewPanel({ preview }: { preview: DumStructuredPreview }) {
   const { t } = useTranslation();
   const diff = preview.documentDiff;
   const schema = preview.schemaDiff;
+  const pendingSamples = preview.samples.filter((s) => s.pending);
   const hasSchemaChange =
     schema.addedFields.length > 0 ||
     schema.removedFields.length > 0 ||
@@ -537,6 +538,18 @@ function PreviewPanel({ preview }: { preview: DumStructuredPreview }) {
               {preview.skipped
                 .map((s) => `${s.id} (${s.missingMandatoryFields.join(", ")})`)
                 .join("; ")}
+            </p>
+          </div>
+        )}
+
+        {/* Records waiting on an asynchronous enricher, held back until it answers (D358) */}
+        {pendingSamples.length > 0 && (
+          <div className="py-3 border-t text-sm">
+            <span className="font-medium text-sky-600">
+              {t("integration.sourceInference.pending", { count: pendingSamples.length })}
+            </span>
+            <p className="text-muted-foreground">
+              {pendingSamples.map((s) => s.id).join("; ")}
             </p>
           </div>
         )}

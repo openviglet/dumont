@@ -17,6 +17,7 @@
 package com.viglet.dumont.connector.commons.spi.structured;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -35,8 +36,10 @@ import com.viglet.dumont.connector.commons.spi.structured.coverage.DumContentTyp
 import com.viglet.dumont.connector.commons.spi.structured.coverage.DumCoverageHistoryStore;
 import com.viglet.dumont.connector.commons.spi.structured.coverage.DumCoverageMonitor;
 import com.viglet.dumont.connector.commons.spi.structured.coverage.DumInMemoryCoverageHistoryStore;
+import com.viglet.dumont.connector.commons.spi.structured.enrich.DumEnrichmentAnswer;
 import com.viglet.dumont.connector.commons.spi.structured.enrich.DumEnrichmentChain;
 import com.viglet.dumont.connector.commons.spi.structured.enrich.DumPending;
+import com.viglet.dumont.connector.commons.spi.structured.enrich.DumPendingEnrichmentStore;
 import com.viglet.dumont.connector.commons.spi.structured.resolve.DumCanonicalKey;
 import com.viglet.dumont.connector.commons.spi.structured.resolve.DumInMemoryResolutionIndex;
 import com.viglet.dumont.connector.commons.spi.structured.resolve.DumResolutionIndex;
@@ -176,7 +179,8 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
             DumProvenanceHistoryStore provenanceHistoryStore, DumCanonicalKey canonicalKey,
             DumResolutionIndex resolutionIndex) {
         this.dumConnectorContext = dumConnectorContext;
-        this.enrichmentChain = enrichmentChain != null ? enrichmentChain : DumEnrichmentChain.empty();
+        this.enrichmentChain = withContextStore(dumConnectorContext,
+                enrichmentChain != null ? enrichmentChain : DumEnrichmentChain.empty());
         this.previewSnapshotStore = previewSnapshotStore != null ? previewSnapshotStore
                 : new DumInMemoryPreviewSnapshotStore();
         this.coverageHistoryStore = coverageHistoryStore != null ? coverageHistoryStore
@@ -189,6 +193,18 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         } else {
             this.resolutionIndex = resolutionIndex != null ? resolutionIndex : new DumInMemoryResolutionIndex();
         }
+    }
+
+    /**
+     * {@code chain}, waiting in the context's pending store (D358) when it has enrichers, no store of
+     * its own, and the context offers one.
+     */
+    private static DumEnrichmentChain withContextStore(DumConnectorContext context, DumEnrichmentChain chain) {
+        if (context == null || chain.isEmpty() || chain.hasPendingStore()) {
+            return chain;
+        }
+        DumPendingEnrichmentStore store = context.pendingEnrichmentStore();
+        return store == null ? chain : chain.withPendingStore(store);
     }
 
     /** The provider that resolves this plugin's configured structured sources. */
@@ -229,10 +245,11 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
     /**
      * How long a record of {@code source} may wait on an asynchronous enricher (roadmap
      * <strong>D358</strong>) before it is published without that enricher's contributions. The
-     * default {@code null} holds it until the answer arrives, its previous document kept alive.
+     * default is the context's ({@code dumont.enrichment.pending-limit} in the connector); a
+     * {@code null} holds it until the answer arrives, its previous document kept alive.
      */
     protected Duration pendingLimit(DumStructuredSource source) {
-        return null;
+        return dumConnectorContext == null ? null : dumConnectorContext.pendingEnrichmentLimit();
     }
 
     /**
@@ -719,18 +736,52 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
     }
 
     /**
+     * Stores the answer of an asynchronous enricher's service for one record (roadmap
+     * <strong>D358</strong>), without re-indexing it: the caller does, on whatever thread it chooses.
+     * The answer is refused when it names a field the source's schema does not declare, and dropped
+     * when nothing waits on it any more: the source is gone, the record left the index, the wait
+     * was closed or it is older than {@link #pendingLimit}.
+     */
+    public DumEnrichmentAnswer answerEnrichment(String source, String recordId, String enricher,
+            String correlationId, Map<String, Object> contributions) {
+        Optional<DumStructuredSource> resolved = provider().resolve(source);
+        if (resolved.isEmpty()) {
+            log.info("Dropped the answer of enricher '{}' for '{}': source '{}' is gone", enricher, recordId,
+                    source);
+            return DumEnrichmentAnswer.gone();
+        }
+        DumStructuredSource structuredSource = resolved.get();
+        Map<String, Object> answer = contributions == null ? Map.of() : contributions;
+        List<String> undeclared = answer.keySet().stream()
+                .filter(field -> !structuredSource.schema().hasField(field)).sorted().toList();
+        if (!undeclared.isEmpty()) {
+            return DumEnrichmentAnswer.undeclared(undeclared);
+        }
+        Optional<DumPendingEnrichmentStore.Entry> waiting = enrichmentChain
+                .waiting(structuredSource, recordId, enricher)
+                .filter(entry -> entry.correlationId().equals(correlationId));
+        Duration limit = pendingLimit(structuredSource);
+        boolean late = waiting.isPresent() && limit != null
+                && waiting.get().since().plus(limit).isBefore(Instant.now());
+        if (waiting.isEmpty() || late
+                || !enrichmentChain.answer(structuredSource, recordId, enricher, correlationId, answer)) {
+            log.info("Dropped the answer of enricher '{}' for '{}' in source '{}': nothing waits on it{}",
+                    enricher, recordId, source, late ? " any more, its limit passed" : "");
+            return DumEnrichmentAnswer.gone();
+        }
+        return DumEnrichmentAnswer.accepted();
+    }
+
+    /**
      * The answer of an asynchronous enricher's service for one record (roadmap <strong>D358</strong>):
-     * stores the contributions and re-indexes the record, whose enrichment pass then merges them in
-     * place of a new call. Returns {@code false}, changing nothing, when the source is unknown or
-     * nothing waits under that correlation id, as for a record deleted since.
+     * stores the contributions ({@link #answerEnrichment}) and re-indexes the record, whose enrichment
+     * pass then merges them in place of a new call. Returns {@code false}, changing nothing, when the
+     * answer was refused or dropped.
      */
     public boolean completeEnrichment(String source, String recordId, String enricher, String correlationId,
             Map<String, Object> contributions) {
-        Optional<DumStructuredSource> structuredSource = provider().resolve(source);
-        if (structuredSource.isEmpty()
-                || !enrichmentChain.answer(structuredSource.get(), recordId, enricher, correlationId, contributions)) {
-            log.info("Dropped the answer of enricher '{}' for '{}' in source '{}': nothing waits on it",
-                    enricher, recordId, source);
+        if (answerEnrichment(source, recordId, enricher, correlationId, contributions)
+                .status() != DumEnrichmentAnswer.Status.ACCEPTED) {
             return false;
         }
         indexById(source, List.of(recordId));

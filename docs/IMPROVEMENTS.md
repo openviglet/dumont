@@ -125,36 +125,6 @@ OCR spent only where a page has no text layer.
 Enrichers that hand a record to an external service, such as a document classifier, and
 wait for its answer without holding the run.
 
-### LIV.1 No asynchronous enrichment (D358)
-
-Met while designing a document classification service that the assets connector is meant
-to call for every new or changed file; classifying one can take minutes.
-
-Shipped: an enricher may answer `DumPending`, the chain holds the record, keeps it alive
-through the sweep, reuses the correlation id on a re-run, and a per-source limit
-publishes it without the contribution. `completeEnrichment` applies an answer. All of it
-in memory, and no plugin wires a store yet.
-
-Left, with the contract decided (2026-12-11):
-
-- a JPA `DumPendingEnrichmentStore` with a unique index on the correlation id, so a wait
-  survives a restart;
-- `POST /api/v2/connector/enrichment/{correlationId}`, authenticated by the API `Key`
-  header like every `/api/**` call; the body is a map of field to value in the source's
-  schema, merged through the schema-bound builder as any enricher's contribution, and an
-  unknown field is refused;
-- the id alone finds source, record and enricher; an unknown id answers `404`, and one
-  whose wait expired or whose record was deleted answers `410`, the answer dropped;
-- the store wired into the plugins that run enrichment, with the wait limit per source in
-  their configuration;
-- no answer within the limit publishes without the contribution, as today.
-
-Callback only: a service that cannot reach Dumont is not served by this line.
-
-Edges, as tests: a pending record survives a restart and is answered over REST; a late
-answer gets `410`; a callback for a deleted record is dropped; the preview shows the
-record as pending.
-
 ## LV Source configuration moves between instances
 
 Moving a set of sources from one Dumont instance to another (development to production,

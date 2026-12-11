@@ -42,7 +42,24 @@ public interface DumPendingEnrichmentStore {
         }
     }
 
+    /**
+     * One wait looked up by its correlation id (roadmap D358): whose record it is, and whether it was
+     * already closed, by an answer merged, a limit passed or the record leaving the index. A store
+     * that forgets closed waits never reports one closed: it reports nothing.
+     */
+    record Wait(String source, String recordId, String enricher, Entry entry, boolean closed) {
+    }
+
     Optional<Entry> find(String source, String recordId, String enricher);
+
+    /**
+     * The wait recorded under {@code correlationId}, open or closed, for an answer that arrives
+     * over the network and names nothing else (roadmap D358). Empty by default: a store that cannot
+     * look a wait up by its id cannot be answered that way.
+     */
+    default Optional<Wait> byCorrelation(String correlationId) {
+        return Optional.empty();
+    }
 
     /** Records that {@code enricher} started work on {@code recordId}, under {@code correlationId}. */
     void pending(String source, String recordId, String enricher, String correlationId, Instant since);

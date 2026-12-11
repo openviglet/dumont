@@ -85,7 +85,8 @@
       "coverage": "Cobertura de campos",
       "colCoverage": "Cobertura",
       "schemaDiff": "Mudanças de esquema vs. a última indexação",
-      "skipped": "{{count}} registro(s) seriam ignorados (campo obrigatório ausente)"
+      "skipped": "{{count}} registro(s) seriam ignorados (campo obrigatório ausente)",
+      "pending": "{{count}} registro(s) aguardam um enriquecedor assíncrono e são indexados quando ele responder"
     },
     "detail": {
       "title": "Configurações",

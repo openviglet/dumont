@@ -846,7 +846,7 @@
 ## Track W — Enrichment by external services
 
 - **D370** — Enrichers run on the extraction workers, outside the extract timeout, and a per-enricher timeout drops an overrunning call and counts it in the run record.
-- **D358 (in-memory waits and their limit)** — An enricher can answer pending: the record is held and kept alive, runs reuse the correlation id, completeEnrichment publishes the answer, and a per-source limit ends a wait.
+- **D358** — Waits persist in dum_pending_enrichment across restarts; services answer at POST /api/v2/connector/enrichment/{id} (202/400/404/410); preview flags pending records.
 
 ## Track X — Source configuration moves between instances
 

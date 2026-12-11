@@ -113,6 +113,8 @@ export interface DumPreviewSampleRecord {
   attributes: Record<string, unknown>;
   wouldIndex: boolean;
   missingMandatoryFields: string[];
+  /** Waits on an asynchronous enricher: held back until its service answers (D358). */
+  pending?: boolean;
 }
 
 /** The dry-run preview report — what a real index run would produce, written nowhere. */

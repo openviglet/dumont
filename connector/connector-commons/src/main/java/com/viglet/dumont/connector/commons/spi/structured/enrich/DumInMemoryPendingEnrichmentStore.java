@@ -41,6 +41,14 @@ public final class DumInMemoryPendingEnrichmentStore implements DumPendingEnrich
     }
 
     @Override
+    public Optional<Wait> byCorrelation(String correlationId) {
+        return entries.entrySet().stream()
+                .filter(entry -> entry.getValue().correlationId().equals(correlationId)).findFirst()
+                .map(entry -> new Wait(entry.getKey().source(), entry.getKey().recordId(),
+                        entry.getKey().enricher(), entry.getValue(), false));
+    }
+
+    @Override
     public void pending(String source, String recordId, String enricher, String correlationId, Instant since) {
         entries.put(new Key(source, recordId, enricher), new Entry(correlationId, since, null));
     }

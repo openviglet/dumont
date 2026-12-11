@@ -20,6 +20,7 @@ import static com.viglet.turing.client.sn.TurSNConstants.ID_ATTR;
 import static com.viglet.turing.client.sn.TurSNConstants.SOURCE_APPS_ATTR;
 import static com.viglet.turing.client.sn.job.TurSNJobAction.DELETE;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -53,6 +54,7 @@ import com.viglet.dumont.connector.commons.domain.DumIndexInventoryEntry;
 import com.viglet.dumont.connector.commons.domain.DumIndexingSchema;
 import com.viglet.dumont.connector.commons.domain.DumJobItemWithSession;
 import com.viglet.dumont.connector.commons.plugin.DumIndexingPlugin;
+import com.viglet.dumont.connector.commons.spi.structured.enrich.DumPendingEnrichmentStore;
 import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingModel;
 import com.viglet.dumont.connector.service.DumConnectorIndexingService;
 import com.viglet.turing.client.sn.job.TurSNJobItem;
@@ -80,6 +82,8 @@ public class DumConnectorContextImpl implements DumConnectorContext {
     private final DumIndexingPlugin indexingPlugin;
     private final boolean provisionEnabled;
     private final DumDeliveryBreaker breaker;
+    private final DumPendingEnrichmentStore pendingEnrichmentStore;
+    private final Duration pendingEnrichmentLimit;
     private final Map<String, ConcurrentLinkedQueue<DumJobItemWithSession>> queuesBySource = new ConcurrentHashMap<>();
     private final Map<String, ReadWriteLock> locksBySource = new ConcurrentHashMap<>();
 
@@ -90,13 +94,19 @@ public class DumConnectorContextImpl implements DumConnectorContext {
             JobProcessingChain processingChain,
             DumIndexingPlugin indexingPlugin,
             @Value("${dumont.indexing.provision:true}") boolean provisionEnabled,
-            DumDeliveryBreaker breaker) {
+            DumDeliveryBreaker breaker,
+            DumPendingEnrichmentStore pendingEnrichmentStore,
+            @Value("${dumont.enrichment.pending-limit:1d}") Duration pendingEnrichmentLimit) {
         this.indexingService = indexingService;
         this.batchProcessor = batchProcessor;
         this.processingChain = processingChain;
         this.indexingPlugin = indexingPlugin;
         this.provisionEnabled = provisionEnabled;
         this.breaker = breaker;
+        this.pendingEnrichmentStore = pendingEnrichmentStore;
+        // D358: zero or less means wait for the answer however long it takes.
+        this.pendingEnrichmentLimit = pendingEnrichmentLimit == null || pendingEnrichmentLimit.isZero()
+                || pendingEnrichmentLimit.isNegative() ? null : pendingEnrichmentLimit;
     }
 
     /** A context whose breaker never opens: for tests that do not exercise it. */
@@ -104,7 +114,22 @@ public class DumConnectorContextImpl implements DumConnectorContext {
             JobItemBatchProcessor batchProcessor, JobProcessingChain processingChain,
             DumIndexingPlugin indexingPlugin, boolean provisionEnabled) {
         this(indexingService, batchProcessor, processingChain, indexingPlugin, provisionEnabled,
-                new DumDeliveryBreaker(indexingPlugin, Integer.MAX_VALUE));
+                new DumDeliveryBreaker(indexingPlugin, Integer.MAX_VALUE), null, null);
+    }
+
+    /**
+     * The persistent store a structured plugin's asynchronous enrichments wait in (D358), so a wait
+     * survives a restart and its service can answer over REST.
+     */
+    @Override
+    public DumPendingEnrichmentStore pendingEnrichmentStore() {
+        return pendingEnrichmentStore;
+    }
+
+    /** {@code dumont.enrichment.pending-limit}: how long a record waits before going on without (D358). */
+    @Override
+    public Duration pendingEnrichmentLimit() {
+        return pendingEnrichmentLimit;
     }
 
     /**

@@ -40,6 +40,9 @@ import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSchema;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourcePlugin;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourceProvider;
+import com.viglet.dumont.connector.commons.spi.structured.preview.DumPreviewSnapshot;
+import com.viglet.dumont.connector.commons.spi.structured.preview.DumStructuredPreview;
+import com.viglet.dumont.connector.commons.spi.structured.preview.DumStructuredPreviewer;
 
 /** An enricher that finishes later holds its record back until its service answers (roadmap D358). */
 class DumPendingEnrichmentTest {
@@ -81,7 +84,7 @@ class DumPendingEnrichmentTest {
         plugin.indexAll("docs");
 
         assertTrue(plugin.completeEnrichment("docs", "1", "classifier", "job-1",
-                Map.of("label", "finance", "ghost", "x")));
+                Map.of("label", "finance")));
 
         assertEquals(1, context.items.size(), "the answered record is published");
         assertTrue(store.find("docs", "1", "classifier").isEmpty(), "the wait is closed");
@@ -129,6 +132,78 @@ class DumPendingEnrichmentTest {
     }
 
     @Test
+    void anAnswerNamingAFieldTheSchemaDoesNotDeclareIsRefusedWhole() {
+        plugin.indexAll("docs");
+
+        DumEnrichmentAnswer answer = plugin.answerEnrichment("docs", "1", "classifier", "job-1",
+                Map.of("label", "finance", "ghost", "x", "aura", "y"));
+
+        assertEquals(DumEnrichmentAnswer.Status.UNDECLARED, answer.status());
+        assertEquals(List.of("aura", "ghost"), answer.undeclared());
+        assertFalse(store.find("docs", "1", "classifier").orElseThrow().answered(), "nothing was stored");
+    }
+
+    @Test
+    void anAnswerArrivingAfterTheLimitIsDroppedBeforeAnyRunGaveTheWaitUp() {
+        Plugin limited = new Plugin(context, DumEnrichmentChain.of(classifier).withPendingStore(store),
+                source(records), Duration.ofHours(1));
+        store.pending("docs", "1", "classifier", "job-1", Instant.now().minus(Duration.ofHours(2)));
+
+        assertEquals(DumEnrichmentAnswer.Status.GONE, limited.answerEnrichment("docs", "1", "classifier",
+                "job-1", Map.of("label", "late")).status());
+        assertFalse(store.find("docs", "1", "classifier").orElseThrow().answered(),
+                "the next run publishes the record without it");
+    }
+
+    @Test
+    void anAcceptedAnswerIsStoredWithoutReindexing() {
+        plugin.indexAll("docs");
+
+        assertEquals(DumEnrichmentAnswer.Status.ACCEPTED, plugin.answerEnrichment("docs", "1", "classifier",
+                "job-1", Map.of("label", "finance")).status());
+        assertTrue(store.find("docs", "1", "classifier").orElseThrow().answered());
+        assertTrue(context.items.isEmpty(), "the caller re-indexes, on its own thread");
+    }
+
+    @Test
+    void aWaitIsFoundByItsCorrelationIdAlone() {
+        store.pending("docs", "1", "classifier", "job-1", Instant.now());
+
+        DumPendingEnrichmentStore.Wait wait = store.byCorrelation("job-1").orElseThrow();
+
+        assertEquals("docs", wait.source());
+        assertEquals("1", wait.recordId());
+        assertEquals("classifier", wait.enricher());
+        assertFalse(wait.closed());
+        assertTrue(store.byCorrelation("job-9").isEmpty());
+    }
+
+    @Test
+    void aChainWithoutAStoreWaitsInTheContextsAndTakesItsLimit() {
+        DumInMemoryPendingEnrichmentStore contextStore = new DumInMemoryPendingEnrichmentStore();
+        CapturingContext storing = new CapturingContext() {
+            @Override
+            public DumPendingEnrichmentStore pendingEnrichmentStore() {
+                return contextStore;
+            }
+
+            @Override
+            public Duration pendingEnrichmentLimit() {
+                return Duration.ofHours(1);
+            }
+        };
+        DefaultLimitPlugin wired = new DefaultLimitPlugin(storing, DumEnrichmentChain.of(classifier),
+                source(records));
+        contextStore.pending("docs", "1", "classifier", "job-1", Instant.now().minus(Duration.ofHours(2)));
+
+        wired.indexAll("docs");
+
+        assertTrue(contextStore.find("docs", "2", "classifier").isPresent(), "the new wait is in the context's");
+        assertTrue(contextStore.find("docs", "1", "classifier").isEmpty(), "the context's limit gave the old up");
+        assertEquals(1, storing.items.size());
+    }
+
+    @Test
     void withoutALimitAnOldWaitIsStillHeld() {
         store.pending("docs", "1", "classifier", "job-1", Instant.now().minus(Duration.ofDays(30)));
 
@@ -147,6 +222,20 @@ class DumPendingEnrichmentTest {
         assertTrue(DumPending.isPending(previewed));
         assertTrue(store.find("docs", "1", "classifier").isEmpty(), "a preview opens no wait");
         assertEquals(0, chain.takePending(source(records)));
+    }
+
+    @Test
+    void thePreviewSamplesAPendingRecordAsHeldBackNotAsSkipped() {
+        DumEnrichmentChain chain = DumEnrichmentChain.of(classifier).withPendingStore(store);
+
+        DumStructuredPreview preview = DumStructuredPreviewer.preview(source(records), 5, chain,
+                DumPreviewSnapshot.empty());
+
+        DumStructuredPreview.SampleRecord sample = preview.samples().getFirst();
+        assertTrue(sample.pending());
+        assertFalse(sample.wouldIndex());
+        assertTrue(preview.skipped().isEmpty(), "a pending record misses no mandatory field");
+        assertEquals(0, preview.documentDiff().added(), "nor is it counted as a document to add");
     }
 
     @Test
@@ -213,6 +302,36 @@ class DumPendingEnrichmentTest {
         };
     }
 
+    /** A plugin that leaves {@code pendingLimit} to the base class, which asks the context. */
+    private static final class DefaultLimitPlugin extends DumStructuredSourcePlugin {
+        private final DumStructuredSource source;
+
+        DefaultLimitPlugin(DumConnectorContext context, DumEnrichmentChain chain, DumStructuredSource source) {
+            super(context, chain);
+            this.source = source;
+        }
+
+        @Override
+        protected DumStructuredSourceProvider provider() {
+            return new DumStructuredSourceProvider() {
+                @Override
+                public String getProviderName() {
+                    return "TEST";
+                }
+
+                @Override
+                public Collection<String> sourceNames() {
+                    return List.of("docs");
+                }
+
+                @Override
+                public Optional<DumStructuredSource> resolve(String sourceName) {
+                    return Optional.of(source);
+                }
+            };
+        }
+    }
+
     private static final class Plugin extends DumStructuredSourcePlugin {
         private final DumStructuredSource source;
         private final Duration pendingLimit;
@@ -254,7 +373,7 @@ class DumPendingEnrichmentTest {
         }
     }
 
-    private static final class CapturingContext implements DumConnectorContext {
+    private static class CapturingContext implements DumConnectorContext {
         private final List<DumJobItemWithSession> items = new ArrayList<>();
         private List<String> keptAlive = List.of();
         private List<String> notes;

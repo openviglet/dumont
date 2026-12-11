@@ -30,6 +30,7 @@ import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSchema;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
 import com.viglet.dumont.connector.commons.spi.structured.enrich.DumEnrichmentChain;
+import com.viglet.dumont.connector.commons.spi.structured.enrich.DumPending;
 import com.viglet.dumont.connector.commons.spi.structured.preview.DumPreviewSnapshot.DumPreviewDoc;
 import com.viglet.dumont.connector.commons.spi.structured.preview.DumPreviewSnapshot.DumPreviewFieldSpec;
 import com.viglet.dumont.connector.commons.spi.structured.preview.DumStructuredPreview.Coverage;
@@ -95,12 +96,14 @@ public final class DumStructuredPreviewer {
         Map<String, DumPreviewDoc> currentDocs = new LinkedHashMap<>();
         for (DumStructuredRecord rec : records) {
             List<String> missing = rec.missingMandatoryFields();
-            boolean wouldIndex = missing.isEmpty();
+            // D358: a record waiting on an enricher is held back, its previous document kept.
+            boolean pending = DumPending.isPending(rec);
+            boolean wouldIndex = missing.isEmpty() && !pending;
             samples.add(new SampleRecord(rec.id(), new LinkedHashMap<>(rec.values()),
-                    wouldIndex, missing));
+                    wouldIndex, missing, pending));
             if (wouldIndex) {
                 currentDocs.put(rec.id(), DumPreviewDoc.of(rec.values()));
-            } else {
+            } else if (!missing.isEmpty()) {
                 skipped.add(new SkippedRecord(rec.id(), missing));
             }
         }

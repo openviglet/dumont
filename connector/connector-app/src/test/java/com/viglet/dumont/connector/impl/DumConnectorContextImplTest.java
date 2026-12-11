@@ -121,7 +121,7 @@ class DumConnectorContextImplTest {
         when(indexingPlugin.unreachable()).thenReturn(Optional.of("Viglet Turing unreachable at http://t"));
         DumDeliveryBreaker breaker = new DumDeliveryBreaker(indexingPlugin, 1);
         DumConnectorContextImpl stopping = new DumConnectorContextImpl(indexingService, batchProcessor,
-                processingChain, indexingPlugin, true, breaker);
+                processingChain, indexingPlugin, true, breaker, null, null);
         DumConnectorSession session = new DumConnectorSession("wknd", "turing", Locale.US);
         breaker.failed("wknd");
 

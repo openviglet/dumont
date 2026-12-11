@@ -16,6 +16,7 @@
 
 package com.viglet.dumont.connector.commons;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +25,7 @@ import java.util.Optional;
 import com.viglet.dumont.connector.commons.domain.DumConnectorIndexing;
 import com.viglet.dumont.connector.commons.domain.DumIndexingSchema;
 import com.viglet.dumont.connector.commons.domain.DumJobItemWithSession;
+import com.viglet.dumont.connector.commons.spi.structured.enrich.DumPendingEnrichmentStore;
 
 public interface DumConnectorContext {
     boolean addJobItem(DumJobItemWithSession dumJobItemWithSession);
@@ -150,4 +152,22 @@ public interface DumConnectorContext {
 
     List<String> getObjectIdByDependency(String source, String provider,
             List<String> dependenciesObjectIdList);
+
+    /**
+     * Where a structured plugin's asynchronous enrichments wait (roadmap <strong>D358</strong>): a
+     * store that survives a restart and can be answered over REST. {@code null} by default, which
+     * leaves each plugin's chain as it was built.
+     */
+    default DumPendingEnrichmentStore pendingEnrichmentStore() {
+        return null;
+    }
+
+    /**
+     * How long a record may wait on an asynchronous enricher before it is published without it
+     * (roadmap <strong>D358</strong>), unless its plugin says otherwise. {@code null} by default:
+     * hold it until the answer arrives.
+     */
+    default Duration pendingEnrichmentLimit() {
+        return null;
+    }
 }

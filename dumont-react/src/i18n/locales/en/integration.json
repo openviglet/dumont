@@ -85,7 +85,8 @@
       "coverage": "Field coverage",
       "colCoverage": "Coverage",
       "schemaDiff": "Schema changes vs. the last index",
-      "skipped": "{{count}} record(s) would be skipped (missing a mandatory field)"
+      "skipped": "{{count}} record(s) would be skipped (missing a mandatory field)",
+      "pending": "{{count}} record(s) wait on an asynchronous enricher and are indexed when it answers"
     },
     "detail": {
       "title": "Settings",

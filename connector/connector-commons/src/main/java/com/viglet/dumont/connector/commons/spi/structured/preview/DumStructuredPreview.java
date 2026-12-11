@@ -86,8 +86,16 @@ public record DumStructuredPreview(String source, int discovered, int sampled, i
     public record DocChange(String id, String status, List<String> newlyEmptyFields) {
     }
 
-    /** A would-be document: its id, grounded attributes, and whether it would index. */
+    /**
+     * A would-be document: its id, grounded attributes, whether it would index, and whether it waits
+     * on an asynchronous enricher (D358), which holds it back from indexing until the answer arrives.
+     */
     public record SampleRecord(String id, Map<String, Object> attributes, boolean wouldIndex,
-            List<String> missingMandatoryFields) {
+            List<String> missingMandatoryFields, boolean pending) {
+
+        public SampleRecord(String id, Map<String, Object> attributes, boolean wouldIndex,
+                List<String> missingMandatoryFields) {
+            this(id, attributes, wouldIndex, missingMandatoryFields, false);
+        }
     }
 }

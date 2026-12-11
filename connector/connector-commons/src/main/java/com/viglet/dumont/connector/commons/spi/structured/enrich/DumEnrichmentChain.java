@@ -113,6 +113,21 @@ public final class DumEnrichmentChain {
         return new DumEnrichmentChain(enrichers, store);
     }
 
+    /** Whether this chain can wait on an asynchronous enricher: it was given a store. */
+    public boolean hasPendingStore() {
+        return pendingStore != null;
+    }
+
+    /**
+     * The wait {@code enricher} has open on {@code recordId}, if any (roadmap D358): what an answer
+     * arriving for it is checked against before it is stored.
+     */
+    public Optional<DumPendingEnrichmentStore.Entry> waiting(DumStructuredSource source, String recordId,
+            String enricher) {
+        return pendingStore == null ? Optional.empty()
+                : pendingStore.find(source.getSourceName(), recordId, enricher);
+    }
+
     /** A chain that does nothing — the default when a plugin declares no enrichment. */
     public static DumEnrichmentChain empty() {
         return EMPTY;
