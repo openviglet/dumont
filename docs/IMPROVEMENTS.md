@@ -232,3 +232,31 @@ aborted), started and ended times, items seen, sent, skipped (with reasons, such
 missing-title skips) and removed. The console's run view can read the same record. A
 test: start a run, poll until finished, and the counts match the items the fixture
 lists.
+
+### LX.2 Provisioned facets carry labels per locale (D{id}) (D380)
+
+An education site harvests its DSpace repository with the catalog plugin (D314, D378)
+into a pt_BR SN site. Dumont provisions the profile's fields on the site (D340):
+`advisors`, `subjects`, `community`, `collection`, `publisher`, `language`, `type`, as
+facets.
+
+On the search (`GET /api/sn/educacao/search?q=*&_setlocale=pt_BR`), the widget labels
+them "Advisors", "Subjects", "Community", "Collection", "Publisher", "Language" and
+"Type": the field ext rows carry `facetLocales: []` and `facetName: null`, so Turing
+falls back to the name. Nothing in the catalog source's JSON, the DSpace profile or
+`DumStructuredField` (name, type, description, no label) lets the source say
+"Orientação" or "Comunidade". The `description` provisioned ("dc.contributor.advisor*",
+"The names of the record's com_ sets") is metadata for an operator, not a label for a
+visitor.
+
+Workaround: the consumer's lab setup PUTs `facetLocales` on each field ext after the
+first harvest (`/api/sn/{site}/field/ext/{id}`), the way it already sets labels for its
+WordPress fields. Whether the next provisioning keeps them is not checked by Dumont
+either.
+
+Expected: a field in a structured schema carries labels per locale (`labels: {"pt_BR":
+"Orientação", "en_US": "Advisors"}`), the DSpace and OAI profiles ship labels for their
+fields in the languages Turing ships, a source's JSON can override them, and
+provisioning writes them as `facetLocales` without overwriting a label an operator set
+in the console. A test: provision the DSpace profile on a pt_BR site and read
+"Orientação" in the widget.

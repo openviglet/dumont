@@ -128,6 +128,7 @@ This track has no remaining pending tasks.
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
 - 📋 **D379** (deps: —) **A script that starts a source's run cannot tell when it ends: no API reports a run's state or counts** — Scripts guess from the index count and call a half-done harvest finished, so checks run on partial data. → §LX.1
+- 📋 **D380** (deps: —) **Facets a DSpace or OAI source provisions show their field names, in English, on a site in any language** — A pt_BR site shows Advisors and Community as filter titles, and the source has no way to label them. → §LX.2
 
 ## Done when — D351
 
