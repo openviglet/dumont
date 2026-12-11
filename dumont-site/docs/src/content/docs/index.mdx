@@ -14,7 +14,7 @@ export const VERSION = "2026.3";
 
 <Meta items={[`v${VERSION}`, "Open source", "Apache 2.0"]} />
 
-**Viglet Dumont** is an open-source data extraction platform. It connects your content (websites, databases, file systems, AEM, and paged JSON APIs) to **Viglet Turing** and other search engines through a reliable, asynchronous processing pipeline. WordPress is covered by Viglet Turing itself: its [WordPress plugin](https://turing.viglet.org/docs/integrations/wordpress/) sends content straight to Viglet Turing, without Viglet Dumont.
+**Viglet Dumont** is an open-source data extraction platform. It connects your content (websites, databases, file systems, AEM, paged JSON APIs and OAI-PMH repositories) to **Viglet Turing** and other search engines through a reliable, asynchronous processing pipeline. WordPress is covered by Viglet Turing itself: its [WordPress plugin](https://turing.viglet.org/docs/integrations/wordpress/) sends content straight to Viglet Turing, without Viglet Dumont.
 
 <SectionLabel>Key Capabilities</SectionLabel>
 
@@ -33,6 +33,12 @@ export const VERSION = "2026.3";
   </FeatureCard>
   <FeatureCard icon="🔗" title="JSON API Sources">
     Index a job board, product catalog or partner feed from a JSON manifest: paging, daily and monthly call budgets, field mapping and expiry for sources a budget never lets you read in full, with no Java code.
+  </FeatureCard>
+  <FeatureCard icon="🎓" title="Academic Repositories">
+    Harvest any OAI-PMH 2.0 repository (DSpace, EPrints, OJS, Tainacan, Koha) incrementally, optionally with each record's full text. The DSpace profile adds advisors, community and collection from the REST API, and every facet comes titled in English and Portuguese.
+  </FeatureCard>
+  <FeatureCard icon="⏱️" title="Run Control">
+    One run per source at a time, whether the console, the scheduler or the API started it: a second start answers 409. Ask a source's run state while it runs, and scrape each source's last run from Prometheus so a failed or stalled run can page.
   </FeatureCard>
   <FeatureCard icon="🔌" title="Multi-Target Indexing">
     Deliver content to Viglet Turing (default), Apache Solr or Elasticsearch via pluggable indexing adapters.
@@ -67,7 +73,7 @@ export const VERSION = "2026.3";
   <NavCard icon="🗄️" title="Database Connector" description="JDBC queries against Oracle, PostgreSQL, MariaDB, MySQL: CLI and integrated modes" href="connectors/database/" />
   <NavCard icon="📁" title="FileSystem Connector" description="Directory traversal with Apache Tika text extraction, OCR and metadata mapping" href="connectors/filesystem/" />
   <NavCard icon="📦" title="AEM Connector" description="Author, publish and Cloud Service delivery, delta tracking, locale mapping and custom extensions" href="connectors/aem/" />
-  <NavCard icon="🔗" title="Catalog & JSON API" description="Normalized catalog feeds and paged JSON APIs declared as manifests, with call budgets and expiry" href="connectors/catalog/" />
+  <NavCard icon="🔗" title="Catalog & JSON API" description="Normalized catalog feeds, paged JSON APIs declared as manifests, and OAI-PMH and DSpace repositories" href="connectors/catalog/" />
 </CardGrid>
 
 <SectionLabel>Viglet Turing integrations</SectionLabel>

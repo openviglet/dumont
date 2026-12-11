@@ -105,8 +105,6 @@ This track has no remaining pending tasks.
 
 ## Track O — Structured sources over paged JSON APIs
 
-## Track P — Connector run control
-
 ## Track Q — Builds from released dependencies
 
 ## Track R — API access and credential handling
@@ -124,8 +122,6 @@ This track has no remaining pending tasks.
 ## Track W — Enrichment by external services
 
 ## Track X — Source configuration moves between instances
-
-## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
 ## Done when — D351
 

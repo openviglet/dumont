@@ -8,7 +8,8 @@
 [![Spring Boot 4.x](https://img.shields.io/badge/Spring%20Boot-4.x-green)](https://spring.io/projects/spring-boot)
 
 **Viglet Dumont** is an open source **Data Exchange Platform**: it connects your content
-sources (Adobe Experience Manager, databases, file systems and web sites) and
+sources (Adobe Experience Manager, databases, file systems, web sites, paged JSON APIs and
+OAI-PMH repositories such as DSpace) and
 delivers their content to [Viglet Turing](https://github.com/openviglet/turing), Apache
 Solr or Elasticsearch. It runs on your own servers, is built with Java 21 and Spring Boot,
 and is extended through plugins.
@@ -36,6 +37,9 @@ and AI chat on top. You can also use Dumont alone, with your own Solr or Elastic
   - Relational Databases (JDBC)
   - File Systems
   - Web Crawlers
+  - Paged JSON APIs, declared as a manifest
+  - OAI-PMH 2.0 repositories (DSpace, EPrints, OJS), harvested incrementally; the DSpace profile
+    completes each item from the DSpace REST API, and facets come titled in English and Portuguese
   
 - **Flexible Search Engine Support**: Index content to your preferred search platform
   - Viglet Turing (default)
@@ -81,6 +85,9 @@ and AI chat on top. You can also use Dumont alone, with your own Solr or Elastic
 - **Enterprise Ready**:
   - JMS message queue support
   - Scheduled batch processing
+  - One run per source at a time, however it was started: a second start answers `409`, and a
+    source's run state can be polled while it runs
+  - Each source's last run exported to Prometheus (`dumont_run_*`), so a failed or stalled run can page
   - Delta/incremental indexing
   - REST API
   - Caching support
@@ -97,6 +104,7 @@ and AI chat on top. You can also use Dumont alone, with your own Solr or Elastic
 | `db` | Database (JDBC) connector |
 | `filesystem` | File system connector |
 | `web-crawler` | Web crawler connector |
+| `catalog` | Catalog connector: catalog feeds, paged JSON APIs and OAI-PMH / DSpace repositories |
 | `dumont-react` | Web console (React + Vite), built into the connector's static resources |
 
 The WordPress plugin is part of Viglet Turing, not Dumont: see
@@ -225,6 +233,13 @@ Crawl and index web content.
 cd web-crawler/wc-sample
 ./mvnw exec:java
 ```
+
+### Catalog Connector
+
+Index catalog feeds, paged JSON APIs declared as a manifest, and OAI-PMH repositories. A DSpace
+repository is read in its own `dim` format and completed from the DSpace REST API. Sources are
+configured in the console or through `/api/v2/catalog/source`; see
+[the catalog docs](https://dumont.viglet.org/docs/connectors/catalog/).
 
 ## 🏛️ Architecture
 

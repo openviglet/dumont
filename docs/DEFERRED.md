@@ -16,8 +16,6 @@
 
 ## Track O — Structured sources over paged JSON APIs
 
-## Track P — Connector run control
-
 ## Track Q — Builds from released dependencies
 
 ## Track R — API access and credential handling
@@ -39,6 +37,3 @@
 - ⏸ **D358** (deps: D370 ✅) **A DumEnricher must answer synchronously, so a slow external enrichment holds the run on every record** — set aside (Waits for an async enricher's callback contract.): Left: a JPA store that survives restarts and a REST callback, both shaped by the first asynchronous enricher. → §LIV.1
 
 ## Track X — Source configuration moves between instances
-
-## Track U — Academic repositories as sources (DSpace, OAI-PMH)
-

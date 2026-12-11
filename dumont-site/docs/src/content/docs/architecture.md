@@ -120,7 +120,7 @@ See [Content Audit configuration](/docs/configuration-reference/#content-audit),
 | **Database** | `db` | JDBC queries, batch chunking, multi-database support |
 | **FileSystem** | `filesystem` | Apache Tika text extraction, OCR, metadata mapping |
 | **AEM** | `aem` | Author servlets (infinity.json, QueryBuilder) or publish delivery APIs (model.json), tags, delta tracking, custom extensions |
-| **Catalog & JSON API** | `catalog` | Normalized catalog feeds, and paged JSON APIs run from a manifest (paging, call budgets, incremental expiry) |
+| **Catalog & JSON API** | `catalog` | Normalized catalog feeds, paged JSON APIs run from a manifest (paging, call budgets, incremental expiry), and OAI-PMH repositories, with a DSpace profile that completes each item from the DSpace REST API |
 | **Commons** | `commons` | Shared models, interfaces, utilities |
 | **AEM Commons** | `aem-commons` | AEM extension interfaces, component extractors, content types and versioned recipes (published to Maven Central) |
 | **DB Commons** | `db-commons` | DB extension interface (published to Maven Central) |
