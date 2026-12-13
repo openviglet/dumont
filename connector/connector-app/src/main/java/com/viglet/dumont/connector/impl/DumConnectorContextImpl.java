@@ -50,7 +50,6 @@ import com.viglet.dumont.connector.commons.DumConnectorContext;
 import com.viglet.dumont.connector.commons.DumConnectorSession;
 import com.viglet.dumont.connector.commons.domain.DumConnectorIndexing;
 import com.viglet.dumont.commons.indexing.DumIndexingStatus;
-import com.viglet.dumont.connector.commons.domain.DumIndexInventoryEntry;
 import com.viglet.dumont.connector.commons.domain.DumIndexingSchema;
 import com.viglet.dumont.connector.commons.domain.DumJobItemWithSession;
 import com.viglet.dumont.connector.commons.plugin.DumIndexingPlugin;
@@ -150,28 +149,39 @@ public class DumConnectorContextImpl implements DumConnectorContext {
      * inventory of any site the source publishes to is deleted, so the strategy chain reads the
      * item as new and indexes it. {@code NOT_PROCESSED} rows are left alone: they are repair
      * requests already waiting to be sent.
+     *
+     * <p>
+     * D382: the index is asked by {@code sourceApps}, the value the documents carry. When that
+     * answer is empty but the site's unfiltered inventory holds ids the ledger says were sent, the
+     * documents carry another value (a mapping or a plugin overriding {@code source_apps}): the
+     * unfiltered ids answer instead, so the ledger is not wiped for a filter that matched nothing.
      */
     @Override
-    public boolean forgetUnindexed(String source, String provider, Collection<String> sites) {
+    public boolean forgetUnindexed(String source, String provider, Collection<String> sites,
+            String sourceApps) {
         if (sites == null || sites.isEmpty()) {
             return false;
         }
+        List<DumConnectorIndexingModel> sent = indexingService.getAllBySourceAndProvider(source, provider)
+                .stream()
+                .filter(row -> row.getStatus() != DumIndexingStatus.NOT_PROCESSED)
+                .filter(row -> row.getObjectId() != null)
+                .toList();
         Map<String, Set<String>> indexedBySite = new HashMap<>();
         for (String site : sites) {
-            Optional<List<DumIndexInventoryEntry>> inventory = indexingPlugin.inventory(site, source);
-            if (inventory.isEmpty()) {
+            Optional<Set<String>> ids = indexedIds(site, sourceApps);
+            if (ids.isEmpty()) {
                 log.warn("Source '{}': site '{}' cannot report what it holds, so the ledger is kept "
                         + "as it is and unchanged items are skipped", source, site);
                 return false;
             }
-            Set<String> ids = new HashSet<>();
-            inventory.get().forEach(entry -> ids.add(entry.id()));
-            indexedBySite.put(site, ids);
+            Set<String> indexed = ids.get();
+            if (indexed.isEmpty() && !sent.isEmpty()) {
+                indexed = unfilteredWhenTheStampDisagrees(source, site, sourceApps, sent);
+            }
+            indexedBySite.put(site, indexed);
         }
-        List<DumConnectorIndexingModel> lost = indexingService.getAllBySourceAndProvider(source, provider)
-                .stream()
-                .filter(row -> row.getStatus() != DumIndexingStatus.NOT_PROCESSED)
-                .filter(row -> row.getObjectId() != null)
+        List<DumConnectorIndexingModel> lost = sent.stream()
                 .filter(row -> indexedBySite.values().stream().anyMatch(ids -> !ids.contains(row.getObjectId())))
                 .toList();
         if (!lost.isEmpty()) {
@@ -181,6 +191,33 @@ public class DumConnectorContextImpl implements DumConnectorContext {
             indexingService.deleteAll(lost);
         }
         return !lost.isEmpty() || indexedBySite.values().stream().anyMatch(Set::isEmpty);
+    }
+
+    /** The ids {@code site} holds under {@code sourceApps}, or empty when it cannot say. */
+    private Optional<Set<String>> indexedIds(String site, String sourceApps) {
+        return indexingPlugin.inventory(site, sourceApps).map(entries -> {
+            Set<String> ids = new HashSet<>();
+            entries.forEach(entry -> ids.add(entry.id()));
+            return ids;
+        });
+    }
+
+    /**
+     * D382: an empty answer for {@code sourceApps} beside a ledger that holds sent rows is either a
+     * site that lost everything or documents stamped with another value. The unfiltered inventory
+     * tells them apart: holding none of the sent ids, the site lost them; holding any, the stamp
+     * disagrees, and the unfiltered ids are what the site holds.
+     */
+    private Set<String> unfilteredWhenTheStampDisagrees(String source, String site, String sourceApps,
+            List<DumConnectorIndexingModel> sent) {
+        Set<String> all = indexedIds(site, null).orElse(Set.of());
+        if (sent.stream().noneMatch(row -> all.contains(row.getObjectId()))) {
+            return Set.of();
+        }
+        log.warn("Source '{}': site '{}' holds its documents, but none with source_apps '{}'; "
+                + "a mapping or plugin stamps another value, so the ledger is checked against every "
+                + "document of the site", source, site, sourceApps);
+        return all;
     }
 
     @Override

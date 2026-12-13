@@ -42,7 +42,8 @@ import com.viglet.turing.commons.sn.field.TurSNFieldName;
  * set, directory-walk {@code discover()} + single-file {@code extract(id)}), and the shared loop
  * grounds, previews (D14), and tracks field coverage/drift (D15) and provenance (D16) for free —
  * wired to the same persistent stores the monitoring API reads. {@link #toJobItem} re-adds the
- * document {@code type} (content type) and {@code source_apps} the legacy path published.
+ * document {@code type} (content type) the legacy path published, and {@link #sourceApps} keeps its
+ * {@code source_apps}.
  *
  * @author Alexandre Oliveira
  * @since 2026.3.1
@@ -78,7 +79,12 @@ public class DumAssetsPlugin extends DumStructuredSourcePlugin {
         if (source instanceof DumAssetsStructuredSource assetsSource) {
             item.getAttributes().putIfAbsent(TurSNFieldName.TYPE, assetsSource.getContentType());
         }
-        item.getAttributes().putIfAbsent(TurSNFieldName.SOURCE_APPS, DOCUMENT_SOURCE_APPS);
         return item;
+    }
+
+    /** Every assets source publishes under the legacy value, which the inventory is then asked by. */
+    @Override
+    protected String sourceApps(DumStructuredSource source) {
+        return DOCUMENT_SOURCE_APPS;
     }
 }

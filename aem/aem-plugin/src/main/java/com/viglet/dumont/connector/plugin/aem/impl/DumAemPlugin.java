@@ -362,6 +362,16 @@ public class DumAemPlugin extends DumStructuredSourcePlugin {
         return item;
     }
 
+    /**
+     * AEM documents have never carried {@code source_apps}, and an AEM run drives its own
+     * {@link #indexAll(String)}, which never asks the inventory by it (D382): stamping one now would
+     * only add a facet value every AEM site would see.
+     */
+    @Override
+    protected String sourceApps(DumStructuredSource source) {
+        return null;
+    }
+
     @Override
     public Locale resolveLocale(String source, String objectId) {
         return sourceService.getDumAemSourceByName(source)

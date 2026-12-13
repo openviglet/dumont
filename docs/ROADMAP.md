@@ -125,8 +125,6 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- 📋 **D382** (deps: —) **Inventory by source is always empty for structured sources: their documents carry no source_apps or another value** — Every structured source indexing into Turing loses its ledger each run: everything is resent and nothing withdrawn or deleted leaves the search. → §LXI.1
-
 ## Non-goals (do NOT add as tasks)
 
 - General-purpose open-web crawling at breadth (Scrapy/Playwright-farm scope). Dumont

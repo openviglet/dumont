@@ -426,8 +426,10 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
         provisionSchema(structuredSource);
         // D341: an item the ledger holds as sent but the index lost is sent again, not skipped —
         // and an incremental source lists everything, or it would never list that item again.
+        // D382: asked by the source_apps value its documents carry, or the index holds none of them.
+        String sourceApps = sourceApps(structuredSource);
         if (dumConnectorContext.forgetUnindexed(source, structuredSource.getProviderName(),
-                structuredSource.getSiteNames())) {
+                structuredSource.getSiteNames(), sourceApps == null ? source : sourceApps)) {
             structuredSource.listEverything();
         }
         // Cross-source resolution (D109): each keyed record publishes as its canonical document.
@@ -847,12 +849,17 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
      * Build the {@link TurSNJobItem} for a record: grounded attributes (plus the record id under the
      * standard {@code id} field) and the declared schema specs. When the record carries field-level
      * provenance (roadmap D16), a compact reserved {@code dum_provenance} attribute + spec are added
-     * so the search/RAG side can cite and audit where each attribute came from. Subclasses may
-     * override to add provider-specific attributes (e.g. {@code source_apps}).
+     * so the search/RAG side can cite and audit where each attribute came from. The
+     * {@link #sourceApps} value is stamped unless the record maps one itself (D382). Subclasses may
+     * override to add provider-specific attributes.
      */
     protected TurSNJobItem toJobItem(DumStructuredSource source, DumStructuredRecord rec) {
         Map<String, Object> attributes = new HashMap<>(rec.values());
         attributes.putIfAbsent(TurSNFieldName.ID, rec.id());
+        String sourceApps = sourceApps(source);
+        if (sourceApps != null) {
+            attributes.putIfAbsent(TurSNFieldName.SOURCE_APPS, sourceApps);
+        }
         projectEmbeddingFields(source.schema(), attributes);
         List<TurSNJobAttributeSpec> specs = new ArrayList<>(source.schema().toAttributeSpecs());
         DumProvenance.contribute(source.getSourceName(), rec, attributes, specs);
@@ -861,6 +868,18 @@ public abstract class DumStructuredSourcePlugin implements DumConnectorPlugin {
                 source.getLocale(),
                 attributes,
                 specs);
+    }
+
+    /**
+     * The {@code source_apps} value this plugin publishes {@code source}'s documents under (roadmap
+     * <strong>D382</strong>), and the one a full run asks the index's inventory by: one value for
+     * both, or the inventory finds none of the documents and every run sends everything again. The
+     * source name by default. A plugin whose documents already carry another value (facets, fold
+     * order and merged providers read it) returns that value; {@code null} stamps nothing, for a
+     * plugin whose runs never ask the inventory.
+     */
+    protected String sourceApps(DumStructuredSource source) {
+        return source.getSourceName();
     }
 
     /**

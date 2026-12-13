@@ -74,6 +74,50 @@ class DumStructuredSourcePluginTest {
         assertEquals(4, c1.getSpecs().size());
     }
 
+    /** D382: every CREATE carries the value the run asks the inventory by — the source name. */
+    @Test
+    void stampsTheSourceNameItAsksTheInventoryBy() {
+        plugin.indexAll(SOURCE);
+
+        assertEquals(List.of(SOURCE), context.inventoryAskedBy);
+        context.items.forEach(item -> assertEquals(SOURCE,
+                item.turSNJobItem().getAttributes().get(TurSNFieldName.SOURCE_APPS)));
+    }
+
+    /** D382: a plugin that keeps another value stamps it and asks by it. */
+    @Test
+    void aDeclaredValueIsBothStampedAndAskedBy() {
+        DumStructuredSourcePlugin legacy = new SampleCatalogPlugin(context, new SampleCatalogProvider()) {
+            @Override
+            protected String sourceApps(DumStructuredSource source) {
+                return "legacy-app";
+            }
+        };
+
+        legacy.indexAll(SOURCE);
+
+        assertEquals(List.of("legacy-app"), context.inventoryAskedBy);
+        context.items.forEach(item -> assertEquals("legacy-app",
+                item.turSNJobItem().getAttributes().get(TurSNFieldName.SOURCE_APPS)));
+    }
+
+    /** D382: no value stamps nothing, and the inventory is asked by the source name. */
+    @Test
+    void noValueStampsNothing() {
+        DumStructuredSourcePlugin unstamped = new SampleCatalogPlugin(context, new SampleCatalogProvider()) {
+            @Override
+            protected String sourceApps(DumStructuredSource source) {
+                return null;
+            }
+        };
+
+        unstamped.indexAll(SOURCE);
+
+        assertEquals(List.of(SOURCE), context.inventoryAskedBy);
+        context.items.forEach(item -> assertFalse(
+                item.turSNJobItem().getAttributes().containsKey(TurSNFieldName.SOURCE_APPS)));
+    }
+
     @Test
     void omitsAbsentFieldsInsteadOfPublishingEmptyValues() {
         plugin.indexAll(SOURCE);
@@ -468,7 +512,7 @@ class DumStructuredSourcePluginTest {
         }
     }
 
-    private static final class SampleCatalogPlugin extends DumStructuredSourcePlugin {
+    private static class SampleCatalogPlugin extends DumStructuredSourcePlugin {
         private final DumStructuredSourceProvider provider;
 
         SampleCatalogPlugin(DumConnectorContext context, DumStructuredSourceProvider provider) {
@@ -487,7 +531,15 @@ class DumStructuredSourcePluginTest {
     private static final class CapturingContext implements DumConnectorContext {
         private final List<DumJobItemWithSession> items = new ArrayList<>();
         private final List<DumConnectorSession> finishedSessions = new ArrayList<>();
+        private final List<String> inventoryAskedBy = new ArrayList<>();
         private boolean standalone;
+
+        @Override
+        public boolean forgetUnindexed(String source, String provider, Collection<String> sites,
+                String sourceApps) {
+            inventoryAskedBy.add(sourceApps);
+            return false;
+        }
 
         @Override
         public boolean addJobItem(DumJobItemWithSession dumJobItemWithSession) {

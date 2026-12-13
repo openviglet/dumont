@@ -837,6 +837,7 @@
 - **D377** — A complete structured run that lists nothing after a run with documents finishes standalone with a note, so a briefly empty source no longer sweeps its index.
 - **D378** — A DSpace source whose OAI index was never filled lists its items through REST under OAI's own ids (auto, the default), ends partial under oai, or always lists through REST under rest.
 - **D380** — An OAI-PMH or DSpace catalog source overrides its schema's facet titles per locale through oaiPmhLabels, validated on save and carried by export and import.
+- **D382** — A structured source stamps source_apps and asks the inventory by it (DB, Assets keep their value; AEM stamps none), so a full run keeps its ledger and withdrawn items leave.
 
 ## Track V — Document text extraction for downstream processing
 

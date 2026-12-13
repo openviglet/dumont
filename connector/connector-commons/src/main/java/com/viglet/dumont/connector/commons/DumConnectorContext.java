@@ -55,13 +55,26 @@ public interface DumConnectorContext {
      * <p>
      * A no-op by default: a context with no ledger has nothing to forget.
      *
-     * @param source   the source about to run
+     * @param source   the source about to run, which is also the {@code source_apps} value asked by
      * @param provider the connector provider, for the ledger lookup
      * @param sites    the sites the source publishes to
      * @return whether the index lacks anything of this source — a row was forgotten, or a site
      *         holds none of its documents — so an incremental source must list everything this run
      */
     default boolean forgetUnindexed(String source, String provider, Collection<String> sites) {
+        return forgetUnindexed(source, provider, sites, source);
+    }
+
+    /**
+     * {@link #forgetUnindexed(String, String, Collection)} asking the index by the
+     * {@code source_apps} value the source's documents carry (roadmap <strong>D382</strong>), which
+     * is not always its name: a DB source publishes under {@code dumont-jdbc}. Asked by a value the
+     * documents do not carry, the index answers that it holds nothing, and every row is forgotten.
+     *
+     * @param sourceApps the {@code source_apps} value the source stamps on what it publishes
+     */
+    default boolean forgetUnindexed(String source, String provider, Collection<String> sites,
+            String sourceApps) {
         return false;
     }
 

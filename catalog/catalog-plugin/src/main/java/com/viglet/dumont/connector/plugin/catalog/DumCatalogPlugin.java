@@ -40,7 +40,10 @@ import com.viglet.dumont.connector.plugin.catalog.source.DumCatalogSourceProvide
 @Component("catalog")
 public class DumCatalogPlugin extends DumStructuredSourcePlugin {
 
-    /** Provider name reported for routing and as the document {@code source_apps}. */
+    /**
+     * Provider name reported for routing. A document's {@code source_apps} is its source name, the
+     * framework's default (D382).
+     */
     public static final String PROVIDER_NAME = "CATALOG-BRIDGE";
 
     private final DumCatalogSourceProvider provider;

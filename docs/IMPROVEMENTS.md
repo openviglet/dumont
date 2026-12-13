@@ -147,30 +147,3 @@ a warning before anything is overwritten or removed.
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
 
 ## LXI Academic repositories as sources (DSpace, OAI-PMH)
-
-### LXI.1 The inventory asks by the value a source stamps (D382)
-
-Found by a consumer indexing a DSpace repository through the dspace profile: an item
-withdrawn there never leaves the search.
-
-**What happens.** Every structured-source run on Turing starts with D341's
-`forgetUnindexed`, which asks `inventory(site, source)` by source name. Turing filters
-that on `source_apps`, and no structured source stamps its source name there on CREATE:
-DB stamps `dumont-jdbc`, Assets `dumont-assets`, Catalog and the OAI/DSpace profiles
-nothing. The inventory comes back empty, every ledger row reads as lost and is deleted,
-the run resends everything, and the run-end deindex, which reads the ledger, has nothing
-to remove. D341 never worked for these sources; its tests mock the inventory.
-
-**Fix at the seam.** `DumStructuredSource` declares the `source_apps` value it publishes
-under, defaulting to the source name; `DumStructuredSourcePlugin` stamps it
-(`putIfAbsent`) on every CREATE item and asks the inventory by that same value. DB and
-Assets return the value they stamp today: `source_apps` is read by facets, fold order
-(T1479) and merge providers, so existing documents keep it. DELETE items need nothing:
-Turing deletes by id.
-
-**Guard.** When the filtered inventory is empty but the unfiltered one lists the
-ledger's sent rows, the stamp disagrees (a mapping or a third-party plugin overriding
-`source_apps`): warn naming the value and keep the ledger instead of wiping it.
-
-**Tests.** Per plugin, a published CREATE carries the value the inventory asks by; two
-DB sources sharing `dumont-jdbc` on one site; the guard keeps the ledger.

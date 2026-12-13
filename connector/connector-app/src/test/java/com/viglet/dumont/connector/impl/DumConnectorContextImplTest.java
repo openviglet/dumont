@@ -191,6 +191,57 @@ class DumConnectorContextImplTest {
         verify(indexingService, never()).deleteAll(any());
     }
 
+    /**
+     * D382: the index is asked by the source_apps value the documents carry, not the source name.
+     * Two DB sources on one site share it, so the answer holds the other's documents too.
+     */
+    @Test
+    void forgetUnindexedAsksTheIndexByTheStampedValue() {
+        when(indexingPlugin.inventory("Site", "dumont-jdbc")).thenReturn(Optional.of(List.of(
+                new DumIndexInventoryEntry("a", null, null),
+                new DumIndexInventoryEntry("other-source-row", null, null))));
+        when(indexingService.getAllBySourceAndProvider("src", "JDBC"))
+                .thenReturn(List.of(row("a", DumIndexingStatus.INDEXED)));
+
+        assertThat(context.forgetUnindexed("src", "JDBC", List.of("Site"), "dumont-jdbc")).isFalse();
+
+        verify(indexingPlugin, never()).inventory("Site", "src");
+        verify(indexingService, never()).deleteAll(any());
+    }
+
+    /**
+     * D382: documents stamped with another value read as an empty answer. The unfiltered inventory
+     * holds the sent ids, so only the row the site really lacks is forgotten, not the whole ledger.
+     */
+    @Test
+    void aStampThatDisagreesIsCheckedAgainstTheWholeSite() {
+        when(indexingPlugin.inventory("Site", "src")).thenReturn(Optional.of(List.of()));
+        when(indexingPlugin.inventory("Site", null)).thenReturn(Optional.of(List.of(
+                new DumIndexInventoryEntry("a", null, null), new DumIndexInventoryEntry("other", null, null))));
+        DumConnectorIndexingModel lost = row("b", DumIndexingStatus.INDEXED);
+        when(indexingService.getAllBySourceAndProvider("src", "CATALOG"))
+                .thenReturn(List.of(row("a", DumIndexingStatus.INDEXED), lost));
+
+        assertThat(context.forgetUnindexed("src", "CATALOG", List.of("Site"), "src")).isTrue();
+
+        verify(indexingService).deleteAll(List.of(lost));
+    }
+
+    /** D382: a site holding none of the sent ids, filtered or not, lost them: every row is forgotten. */
+    @Test
+    void aSiteThatLostEverythingIsNotMistakenForADisagreeingStamp() {
+        when(indexingPlugin.inventory("Site", "src")).thenReturn(Optional.of(List.of()));
+        when(indexingPlugin.inventory("Site", null))
+                .thenReturn(Optional.of(List.of(new DumIndexInventoryEntry("other", null, null))));
+        List<DumConnectorIndexingModel> rows = List.of(row("a", DumIndexingStatus.INDEXED),
+                row("b", DumIndexingStatus.INDEXED));
+        when(indexingService.getAllBySourceAndProvider("src", "CATALOG")).thenReturn(rows);
+
+        assertThat(context.forgetUnindexed("src", "CATALOG", List.of("Site"), "src")).isTrue();
+
+        verify(indexingService).deleteAll(rows);
+    }
+
     /** D341: an unreadable index is not an empty one — the ledger stays as it is. */
     @Test
     void forgetUnindexedKeepsTheLedgerWhenTheIndexCannotAnswer() {

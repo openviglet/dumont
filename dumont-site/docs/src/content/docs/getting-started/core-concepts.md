@@ -68,7 +68,9 @@ Every Job Item passes through a chain of **Processing Strategies**, evaluated in
 
 The strategy chain uses **checksum-based change detection**: each document's content is hashed, and the hash is compared against the last indexed version. Only documents that have actually changed are re-indexed.
 
-Before a full run of a structured source (Catalog, JSON API, OAI-PMH), Viglet Dumont asks Viglet Turing which of the source's documents each site holds. A document the connector recorded as sent but the site does not hold is sent again, not skipped as unchanged, so **Index All** refills a site that was recreated or emptied. An OAI-PMH source then harvests from the start rather than from its last harvest. If the site cannot say what it holds, the run skips unchanged documents as before.
+Before a full run of a structured source (Catalog, JSON API, OAI-PMH, Database, Assets), Viglet Dumont asks Viglet Turing which of the source's documents each site holds. A document the connector recorded as sent but the site does not hold is sent again, not skipped as unchanged, so **Index All** refills a site that was recreated or emptied. An OAI-PMH source then harvests from the start rather than from its last harvest. If the site cannot say what it holds, the run skips unchanged documents as before.
+
+The site finds a source's documents by their `source_apps` field, which every document a structured source publishes carries: the source's name, except for a Database source (`dumont-jdbc`) and an Assets source (`dumont-assets`), which keep the value they have always published. A field mapping that writes `source_apps` itself wins. When the site then holds nothing under the expected value but does hold the documents, the connector log says so and the run compares against every document of the site, rather than sending everything again.
 
 ### Stage 3: Batching
 
