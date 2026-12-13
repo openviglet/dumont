@@ -145,3 +145,36 @@ a warning before anything is overwritten or removed.
 ## LIX Academic repositories as sources (DSpace, OAI-PMH)
 
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
+
+## LXI Academic repositories as sources (DSpace, OAI-PMH)
+
+### LXI.1 The inventory finds what this source sent (D382)
+
+Found by the consumer's FI160: an education site indexes its DSpace repository through
+the dspace profile, and an item withdrawn there must leave the search on the next run.
+
+**Setup.** A DSpace whose OAI index is empty, so `auto` lists through REST
+(discover/search/objects) with no watermark, and every run is full. Source
+`repositorio-teste`, SN site `educacao`, one `siteKey`. Item `1/2` is withdrawn between
+run 1 and run 2.
+
+**What happens.** At run start D341's `forgetUnindexed` asks Turing `GET
+/api/sn/educacao/inventory?source=repositorio-teste` and gets `{"entries":[]}` every
+run, though the unfiltered inventory lists the documents. Every ledger row reads as lost
+("245 item(s) ... this run sends them again"), the ledger is wiped, and the sweep has
+nothing to compare: `1/2` stays indexed. `?source=<provider name>` is empty too.
+
+**Why.** Turing filters the inventory on `source_apps`. Dumont stamps `SOURCE_APPS_ATTR`
+only on DELETE job items (`DumConnectorContextImpl` delete path,
+`IgnoreIndexingRuleStrategy`), with the provider name. A CREATE item carries none, so an
+indexed document has `source: null` in the search response and never matches the filter.
+The delete item also names the provider while `forgetUnindexed` asks by source name, a
+second mismatch.
+
+**Expected.** One value, stamped on every CREATE and DELETE item, and the same value
+asked for in the inventory. The source name is the right key (two sources may share a
+provider). A regression test: index two items, read `inventory(site, source)`, get both
+back.
+
+**Workaround.** None in the consumer; FI160 waits on this line. Until then a withdrawn
+item is removed only by hand.

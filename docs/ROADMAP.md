@@ -123,6 +123,10 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
+## Track U — Academic repositories as sources (DSpace, OAI-PMH)
+
+- 📋 **D382** (deps: —) **Inventory by source is always empty: created documents carry no source_apps, so withdrawn items never leave** — A repository listed through REST cannot remove a withdrawn or deleted item from search, and every run resends everything. → §LXI.1
+
 ## Non-goals (do NOT add as tasks)
 
 - General-purpose open-web crawling at breadth (Scrapy/Playwright-farm scope). Dumont
