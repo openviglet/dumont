@@ -125,7 +125,7 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
-- 📋 **D382** (deps: —) **Inventory by source is always empty: created documents carry no source_apps, so withdrawn items never leave** — A repository listed through REST cannot remove a withdrawn or deleted item from search, and every run resends everything. → §LXI.1
+- 📋 **D382** (deps: —) **Inventory by source is always empty for structured sources: their documents carry no source_apps or another value** — Every structured source indexing into Turing loses its ledger each run: everything is resent and nothing withdrawn or deleted leaves the search. → §LXI.1
 
 ## Non-goals (do NOT add as tasks)
 
