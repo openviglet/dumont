@@ -72,3 +72,6 @@ terminator = false
 name = "Viglet Dumont"
 description = "Dumont DEP: the React micro-frontend and connector plugin samples."
 icon = "🧭"
+
+[install]
+wired = "0.2.632"

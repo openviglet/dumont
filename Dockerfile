@@ -43,7 +43,13 @@ RUN mkdir -p /plugins \
 FROM eclipse-temurin:21-jre
 ARG CACHE_BUST=none
 LABEL org.opencontainers.image.revision=$CACHE_BUST
-RUN groupadd -r java && useradd -r -g java -u 1001 java
+# Tesseract for OCR (D383): Tika runs it on images and on PDF pages with no text layer
+# (D357), and without the binary a scanned page is indexed empty without a word. English and
+# Portuguese language data ship with it; a source's OCR card picks them, e.g. `por+eng`.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        tesseract-ocr tesseract-ocr-eng tesseract-ocr-por \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -r java && useradd -r -g java -u 1001 java
 WORKDIR /app
 COPY --from=build /src/connector/connector-app/target/dumont-connector.jar app.jar
 # Bundle every connector plugin staged above (AEM, EDS, DB, Web Crawler, Assets,

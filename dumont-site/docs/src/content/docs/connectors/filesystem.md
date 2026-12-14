@@ -77,7 +77,7 @@ Two caps keep one runaway file from exhausting memory: a file larger than 100 Mi
 
 ### OCR on PDF pages
 
-OCR needs [Tesseract](https://tesseract-ocr.github.io/) installed on the machine that runs the connector. With it, a PDF is read page by page:
+OCR needs [Tesseract](https://tesseract-ocr.github.io/) installed on the machine that runs the connector. The Docker image ships it with English (`eng`) and Portuguese (`por`) language data; a standalone install needs it installed separately. With it, a PDF is read page by page:
 
 - A page with a text layer, the usual case for a PDF exported from a word processor, is read from that layer and not OCR'd.
 - A page with no text layer, or one whose text is too short or unreadable (a scanned page), is rendered and OCR'd as a whole page.

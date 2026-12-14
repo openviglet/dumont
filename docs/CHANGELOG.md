@@ -869,3 +869,4 @@
 
 ## Track Y — OCR wherever a connector reads a file
 
+- **D383 (Tesseract in the image)** — The image installs Tesseract 5.5 with eng and por data, and the connectors docs say it ships.

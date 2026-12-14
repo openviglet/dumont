@@ -127,8 +127,15 @@ This track has no remaining pending tasks.
 
 ## Track Y — OCR wherever a connector reads a file
 
-- 📋 **D383** (deps: —) **The published image has no Tesseract, so OCR never runs and a scanned page is indexed empty without a word** — Scanned archives are the documents that most need OCR, and the docs promise it while the container silently skips it. → §LXII.1
-- 📋 **D384** (deps: D383) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — A repository's scanned papers carry metadata only, so their words never reach search or the assistant's answers. → §LXII.2
+- ⏳ **D383** (deps: D386) **The published image has no Tesseract, so OCR never runs and a scanned page is indexed empty without a word** — The end-to-end OCR of a scanned PDF in the image waits on D386, which puts Tika's OCR parser beside it. → §LXII.1
+- 📋 **D384** (deps: D383 ⏳) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — A repository's scanned papers carry metadata only, so their words never reach search or the assistant's answers. → §LXII.2
+- 📋 **D385** (deps: —) **A run that throws an Error stays running forever, so its source refuses the next indexAll until a restart** — One missing class locks a source with no run record, and the run endpoint keeps saying it is still working. → §LXII.4
+- 📋 **D386** (deps: —) **The image ships the assets plugin without its Tika parsers, so reading a file's text fails with NoClassDefFoundError** — Every assets source with a content field fails in the image, OCR or not, while the unit tests pass. → §LXII.3
+
+## Done when — D383
+
+- **A scanned PDF reads in the image** An assets source in the published image indexes a
+  scanned one-page PDF with its OCR'd text, and the run record notes the OCR'd page.
 
 ## Non-goals (do NOT add as tasks)
 
