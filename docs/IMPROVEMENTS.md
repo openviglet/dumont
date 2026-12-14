@@ -147,3 +147,55 @@ a warning before anything is overwritten or removed.
 ## LX Academic repositories as sources (DSpace, OAI-PMH)
 
 ## LXI Academic repositories as sources (DSpace, OAI-PMH)
+
+## LXII OCR wherever a connector reads a file
+
+### LXII.1 Tesseract in the published image (D383)
+
+**Where it happened.** An education site indexes its institutional repository through
+Dumont into Turing, and part of that archive is scanned paper: a newspaper clipping, a
+letter, with no text layer. The connector docs promise OCR for images and scanned PDF
+pages ("requires Tesseract"), and `DumFileUtils` sets `TesseractOCRConfig` with the
+per-page AUTO strategy (D357).
+
+**What happens.** The published image never installs Tesseract. The runtime stage is
+`eclipse-temurin:21-jre` with nothing added, so Tika finds no `tesseract` binary, the
+OCR parser stays off, and a scanned page comes back as `PageSource.NONE` with no error
+and no run-record note. A source set to `por+eng` in its OCR card has no language data
+to load either.
+
+**What the image should do.** Install `tesseract-ocr` with the language data the docs
+name, at least `tesseract-ocr-eng` and `tesseract-ocr-por`, in the runtime stage, with
+`--no-install-recommends` and the apt lists removed. Add a startup log line saying
+whether OCR is available and which languages are installed, so a container without it
+says so instead of skipping pages silently. The connectors docs' OCR section should say
+that the image ships it.
+
+**Workaround.** None in the consumer: it waits on this line (the consumer's FI167).
+
+**Done when** a scanned one-page PDF read by an assets source inside the published image
+comes back with text and the run record carries the "OCR ran on 1 page(s)" note.
+
+### LXII.2 OCR on repository sources (D384)
+
+**Where it happened.** An education site harvests its DSpace repository through Dumont
+(Track U). Two of five items in one community have no TEXT bundle: they are scans of
+paper, so only OCR of the original bitstream brings their words to search.
+
+**What happens.** The repository path reads a record's PDF through
+`DumHttpOaiPmhFullTextFetcher` (D315), with a plain `DumTextExtractor` and no OCR
+configuration; only the assets plugin adds OCR (`DumOcrSettings`, D357). A scanned item
+is indexed with metadata and no body, and the run record says nothing about it.
+
+**What the product should do.**
+- Give repository sources the OCR settings the assets sources have, off by default, with
+  `DumOcrSettings` moved where both plugins reach it.
+- Read the bitstream with the per-page AUTO strategy, so a page with a text layer is never
+  OCR'd, and keep the page number of OCR'd text for citations.
+- Put the "OCR ran on N page(s)" note in the run record, plus a count of items whose text
+  came back empty.
+
+**Depends on** D383. **Workaround:** none; the consumer's FI167 waits on this line.
+
+**Done when** a DSpace source with OCR on, fed a scanned PDF with no TEXT bundle,
+indexes the item with its OCR'd text and the run record counts the pages.

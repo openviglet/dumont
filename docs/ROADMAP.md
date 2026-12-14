@@ -125,6 +125,11 @@ This track has no remaining pending tasks.
 
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
+## Track Y — OCR wherever a connector reads a file
+
+- 📋 **D383** (deps: —) **The published image has no Tesseract, so OCR never runs and a scanned page is indexed empty without a word** — Scanned archives are the documents that most need OCR, and the docs promise it while the container silently skips it. → §LXII.1
+- 📋 **D384** (deps: D383) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — A repository's scanned papers carry metadata only, so their words never reach search or the assistant's answers. → §LXII.2
+
 ## Non-goals (do NOT add as tasks)
 
 - General-purpose open-web crawling at breadth (Scrapy/Playwright-farm scope). Dumont
