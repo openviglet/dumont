@@ -150,6 +150,33 @@ a warning before anything is overwritten or removed.
 
 ## LXII OCR wherever a connector reads a file
 
+### LXII.6 One item's OCR takes the run down (D389)
+
+**Where it happened.** An education site's DSpace source, 247 items, with OCR on (D384)
+and page-by-page text (D388), on the published image with `JAVA_OPTS=-Xmx768m`. The
+first full harvest stopped at the 37th item: `Run failed: java.lang.OutOfMemoryError:
+Java heap space` in the run record (D385 recorded it and released the source). With
+`-Xmx2g` the same harvest finished: 245 documents, "OCR ran on 369 page(s) in 58
+item(s)".
+
+**What is wrong.** Rendering a scanned PDF's pages for Tesseract holds the page images
+in the heap, and one large item takes the whole run down with it: the 36 items before it
+are sent, the 210 after it are never read, and nothing says which item it was. The docs
+give no memory figure for OCR, so a deployment sized for text harvesting fails the day
+OCR is turned on.
+
+**What the product should do.**
+- Treat one item's `OutOfMemoryError` during extraction as that item's failure: drop its
+  text, index its metadata, name it in the run record, and go on. Release page images
+  between pages, or OCR a page at a time, so the peak is one page.
+- Document a heap figure for OCR (per render DPI) in the connector docs and the image's
+  default `JAVA_OPTS`.
+
+**Workaround.** The consumer raised `-Xmx` to 2 GB in its compose file.
+
+**Done when** a harvest with one oversized scanned PDF under a small heap finishes,
+indexes every other item, and names the one it could not OCR.
+
 ## LXIII Track X: Source configuration moves between instances
 
 The source exchange (export, import, the first-start `export/` folder) reopened.
