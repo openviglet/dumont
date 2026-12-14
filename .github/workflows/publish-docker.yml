@@ -114,7 +114,8 @@ jobs:
             CACHE_BUST=${{ steps.cfg.outputs.commit }}
           tags: dumont-smoke:${{ steps.cfg.outputs.short }}
       - name: Smoke test the image
-        run: sh scripts/docker/image-smoke.sh "dumont-smoke:${{ steps.cfg.outputs.short }}"
+        # --require-ocr (D383): the image ships Tesseract, so a build without it fails here.
+        run: sh scripts/docker/image-smoke.sh "dumont-smoke:${{ steps.cfg.outputs.short }}" --require-ocr
       - name: Build and push Docker image
         id: build
         uses: docker/build-push-action@v7

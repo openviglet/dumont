@@ -869,6 +869,6 @@
 
 ## Track Y — OCR wherever a connector reads a file
 
-- **D383 (Tesseract in the image)** — The image installs Tesseract 5.5 with eng and por data, and the connectors docs say it ships.
+- **D383** — The published image installs Tesseract with eng and por data, its smoke test requires OCR before a push, and startup logs whether OCR runs and in which languages.
 - **D385** — A run or start that throws, an Error included, releases its source and writes a partial run record whose warning names the error, so the next indexAll is accepted.
 - **D386** — Tika's parsers and OOXML schemas live in connector-commons and the JDBC drivers in db-plugin, and an image probe run before every push reads a DOCX and scanned PDF and loads each driver.

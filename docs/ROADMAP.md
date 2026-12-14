@@ -123,17 +123,13 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
+- 📋 **D387** (deps: —) **A fresh install logs four errors with stack traces because the optional export folder is missing** — Every new container opens with errors that mean nothing went wrong, and they are the first thing an operator reads. → §LXIII.1
+
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
 ## Track Y — OCR wherever a connector reads a file
 
-- ⏳ **D383** (deps: D386 ✅) **The published image has no Tesseract, so OCR never runs and a scanned page is indexed empty without a word** — The published image is built from Dockerfile.local, which still installs no Tesseract, so a scanned page enters search with no text. → §LXII.1
 - 📋 **D384** (deps: D386 ✅) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — A repository's scanned papers carry metadata only, so their words never reach search or the assistant's answers. → §LXII.2
-
-## Done when — D383
-
-- **A scanned PDF reads in the image** An assets source in the published image indexes a
-  scanned one-page PDF with its OCR'd text, and the run record notes the OCR'd page.
 
 ## Non-goals (do NOT add as tasks)
 

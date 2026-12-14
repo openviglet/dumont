@@ -150,32 +150,6 @@ a warning before anything is overwritten or removed.
 
 ## LXII OCR wherever a connector reads a file
 
-### LXII.1 Tesseract in the published image (D383)
-
-**Where it happened.** An education site indexes its institutional repository through
-Dumont into Turing, and part of that archive is scanned paper: a newspaper clipping, a
-letter, with no text layer. The connector docs promise OCR for images and scanned PDF
-pages ("requires Tesseract"), and `DumFileUtils` sets `TesseractOCRConfig` with the
-per-page AUTO strategy (D357).
-
-**What happens.** The published image never installs Tesseract. The runtime stage is
-`eclipse-temurin:21-jre` with nothing added, so Tika finds no `tesseract` binary, the
-OCR parser stays off, and a scanned page comes back as `PageSource.NONE` with no error
-and no run-record note. A source set to `por+eng` in its OCR card has no language data
-to load either.
-
-**What the image should do.** The root `Dockerfile` installs `tesseract-ocr` with `eng`
-and `por` data (546db857), but `publish-docker.yml` builds the published image from
-`Dockerfile.local`, which still has none: install it there too. Then pass
-`--require-ocr` to the smoke step (`scripts/docker/image-smoke.sh`, D386), so an image
-without it is never pushed. Add a startup log line saying whether OCR is available and
-which languages are installed.
-
-**Workaround.** None in the consumer: it waits on this line (the consumer's FI167).
-
-**Done when** a scanned one-page PDF read by an assets source inside the published image
-comes back with text and the run record carries the "OCR ran on 1 page(s)" note.
-
 ### LXII.2 OCR on repository sources (D384)
 
 **Where it happened.** An education site harvests its DSpace repository through Dumont
@@ -203,3 +177,32 @@ Tesseract (D383). **Workaround:** none; the consumer's FI167 waits on this line.
 
 **Done when** a DSpace source with OCR on, fed a scanned PDF with no TEXT bundle,
 indexes the item with its OCR'd text and the run record counts the pages.
+
+## LXIII Track X: Source configuration moves between instances
+
+The source exchange (export, import, the first-start `export/` folder) reopened.
+
+### LXIII.1 First start with no export folder (D387)
+
+**Where it showed up.** Starting the published image for the first time (while proving
+D383): each plugin's first-start import logged `ERROR ... : /app/export` with a
+`NoSuchFileException` stack trace, four times, before any source existed.
+
+**Why.** The AEM, assets, database and web crawler `*OnStartupJpa` classes each read
+`<user.dir>/export/*.json` to import sources on first start, and catch the `IOException`
+of a missing folder with `log.error(e.getMessage(), e)`. The folder is optional: a fresh
+install, the Docker image included, has none, so every new install opens with four
+errors that mean nothing went wrong. An operator reading a new container's log meets
+them first.
+
+**What the product should do.**
+- A missing `export/` folder is the ordinary case: log it once at INFO ("no export
+  folder, nothing to import") and go on. A folder that exists but cannot be read stays
+  an error.
+- The four copies share the shape, so the read belongs in one place they call rather than
+  four fixes.
+
+**Tests.** A first start with no folder logs no error and still marks first-time
+configuration done; a folder with one export imports it.
+
+**Done when** a fresh container's log carries no ERROR from the first-start import.
