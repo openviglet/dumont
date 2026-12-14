@@ -38,7 +38,8 @@ and AI chat on top. You can also use Dumont alone, with your own Solr or Elastic
   - File Systems
   - Web Crawlers
   - Paged JSON APIs, declared as a manifest
-  - OAI-PMH 2.0 repositories (DSpace, EPrints, OJS), harvested incrementally; the DSpace profile
+  - OAI-PMH 2.0 repositories (DSpace, EPrints, OJS), harvested incrementally, with each record's
+    full text optionally read page by page and OCR'd where a PDF is scanned; the DSpace profile
     completes each item from the DSpace REST API, and facets come titled in English and Portuguese
   
 - **Flexible Search Engine Support**: Index content to your preferred search platform
@@ -247,8 +248,9 @@ cd eds/eds-plugin-sample
 ### Catalog Connector
 
 Index catalog feeds, paged JSON APIs declared as a manifest, and OAI-PMH repositories. A DSpace
-repository is read in its own `dim` format and completed from the DSpace REST API. Sources are
-configured in the console or through `/api/v2/catalog/source`; see
+repository is read in its own `dim` format and completed from the DSpace REST API. A record's
+full-text PDF can be indexed page by page, and its scanned pages OCR'd with per-source settings.
+Sources are configured in the console or through `/api/v2/catalog/source`; see
 [the catalog docs](https://dumont.viglet.org/docs/connectors/catalog/).
 
 ## 🏛️ Architecture
