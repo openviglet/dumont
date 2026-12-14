@@ -152,30 +152,33 @@ a warning before anything is overwritten or removed.
 
 ### LXII.6 One item's OCR takes the run down (D389)
 
-**Where it happened.** An education site's DSpace source, 247 items, with OCR on (D384)
-and page-by-page text (D388), on the published image with `JAVA_OPTS=-Xmx768m`. The
-first full harvest stopped at the 37th item: `Run failed: java.lang.OutOfMemoryError:
-Java heap space` in the run record (D385 recorded it and released the source). With
-`-Xmx2g` the same harvest finished: 245 documents, "OCR ran on 369 page(s) in 58
-item(s)".
+**Where it happened.** A DSpace source, 247 items, OCR on (D384), page-by-page text
+(D388), `-Xmx768m`: the harvest died at item 37 with `OutOfMemoryError` in the run
+record (D385). With `-Xmx2g` it finished, OCR on 369 pages in 58 items. D388 puts an
+item's PDFs ahead of DSpace's extracted text, so OCR now runs on items that already had
+text.
 
-**What is wrong.** Rendering a scanned PDF's pages for Tesseract holds the page images
-in the heap, and one large item takes the whole run down with it: the 36 items before it
-are sent, the 210 after it are never read, and nothing says which item it was. The docs
-give no memory figure for OCR, so a deployment sized for text harvesting fails the day
-OCR is turned on.
+**What is wrong.** `DumTextExtractor.run` catches only `IOException`, `SAXException` and
+`TikaException`; every caller (assets, the OAI-PMH fetcher, DSpace REST) catches
+`IOException | RuntimeException`, so one item's `Error` ends the run unnamed. Tika
+already renders one page at a time; what `DumOcrSettings` leaves unset is Tika's memory
+bounds: `PDFParserConfig.maxMainMemoryBytes` defaults to 512 MiB of a document held in
+heap before PDFBox spills to disk, and `OcrConfig.maxImagePixels` / `maxPagesToOcr` are
+unset. The image ships `-Xmx512m` with no OCR figure.
 
 **What the product should do.**
-- Treat one item's `OutOfMemoryError` during extraction as that item's failure: drop its
-  text, index its metadata, name it in the run record, and go on. Release page images
-  between pages, or OCR a page at a time, so the peak is one page.
-- Document a heap figure for OCR (per render DPI) in the connector docs and the image's
-  default `JAVA_OPTS`.
+- Set those bounds in `configureDefaults`, sized to the heap, so a document spills to disk
+  and an oversized page is skipped.
+- In `DumTextExtractor`, map a parse's `OutOfMemoryError` to `FAILED`: one seam for every
+  connector, a backstop only.
+- Name the items whose text was dropped (a bounded list) in the run record.
+- Document a heap figure per concurrent extraction (pool threads multiply the peak).
 
-**Workaround.** The consumer raised `-Xmx` to 2 GB in its compose file.
+**Workaround.** The consumer raised `-Xmx` to 2 GB.
 
 **Done when** a harvest with one oversized scanned PDF under a small heap finishes,
-indexes every other item, and names the one it could not OCR.
+indexes every other item, and names the one it could not OCR, for assets and repository
+sources alike.
 
 ## LXIII Track X: Source configuration moves between instances
 
