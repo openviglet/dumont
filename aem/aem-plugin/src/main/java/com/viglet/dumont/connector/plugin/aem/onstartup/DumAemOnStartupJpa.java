@@ -18,18 +18,12 @@
 
 package com.viglet.dumont.connector.plugin.aem.onstartup;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.viglet.dumont.connector.commons.exchange.DumExportFolder;
 import com.viglet.dumont.connector.plugin.aem.export.DumAemExchangeProcess;
 import com.viglet.dumont.connector.plugin.aem.persistence.model.DumAemConfigVar;
 import com.viglet.dumont.connector.plugin.aem.persistence.repository.DumAemConfigVarRepository;
@@ -57,20 +51,7 @@ public class DumAemOnStartupJpa implements ApplicationRunner {
             return;
 
         log.info("First Time Configuration ...");
-        String exportPath = System.getProperty("user.dir") + File.separator + "export";
-        log.info("Reading export directory: {}", exportPath);
-        Path dir = Paths.get(exportPath);
-        String pattern = "*.json";
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, pattern)) {
-            for (Path exportFile : stream) {
-                if (!exportFile.toFile().exists())
-                    continue;
-
-                dumAemExchangeProcess.importFromFile(exportFile.toFile());
-            }
-        } catch (IOException e) {
-            log.error(e.getMessage(), e);
-        }
+        DumExportFolder.importEach("AEM", dumAemExchangeProcess::importFromFile);
         setFirstTIme();
         log.info("Configuration finished.");
     }

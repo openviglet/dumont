@@ -179,28 +179,3 @@ in the indexed document.
 ## LXIII Track X: Source configuration moves between instances
 
 The source exchange (export, import, the first-start `export/` folder) reopened.
-
-### LXIII.1 First start with no export folder (D387)
-
-**Where it showed up.** Starting the published image for the first time (while proving
-D383): each plugin's first-start import logged `ERROR ... : /app/export` with a
-`NoSuchFileException` stack trace, four times, before any source existed.
-
-**Why.** The AEM, assets, database and web crawler `*OnStartupJpa` classes each read
-`<user.dir>/export/*.json` to import sources on first start, and catch the `IOException`
-of a missing folder with `log.error(e.getMessage(), e)`. The folder is optional: a fresh
-install, the Docker image included, has none, so every new install opens with four
-errors that mean nothing went wrong. An operator reading a new container's log meets
-them first.
-
-**What the product should do.**
-- A missing `export/` folder is the ordinary case: log it once at INFO ("no export
-  folder, nothing to import") and go on. A folder that exists but cannot be read stays
-  an error.
-- The four copies share the shape, so the read belongs in one place they call rather than
-  four fixes.
-
-**Tests.** A first start with no folder logs no error and still marks first-time
-configuration done; a folder with one export imports it.
-
-**Done when** a fresh container's log carries no ERROR from the first-start import.

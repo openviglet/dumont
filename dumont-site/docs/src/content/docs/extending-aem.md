@@ -579,7 +579,7 @@ Combines two attribute maps. For each key in the source map:
 
 ## AEM Configuration JSON
 
-The AEM connector is configured via a JSON file that defines sources, attributes, locale mappings, and content models. This file is placed in an `export/` directory and imported at startup.
+The AEM connector is configured via a JSON file that defines sources, attributes, locale mappings, and content models. This file is placed in an `export/` directory under the connector's working directory (`/app/export` in the Docker image) and imported on the connector's first start; later starts do not read it again. Every plugin reads its own exports from the same folder. The folder is optional: without one, the first start logs `No export folder at ...` at INFO and goes on.
 
 ### Full Example (WKND Site)
 

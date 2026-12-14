@@ -16,17 +16,13 @@
 package com.viglet.dumont.connector.plugin.eds.onstartup;
 
 import java.io.File;
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.viglet.dumont.connector.commons.exchange.DumExportFolder;
 import com.viglet.dumont.connector.plugin.eds.export.DumEDSExchangeProcess;
 import com.viglet.dumont.connector.plugin.eds.persistence.model.DumEDSConfigVar;
 import com.viglet.dumont.connector.plugin.eds.persistence.repository.DumEDSConfigVarRepository;
@@ -65,26 +61,10 @@ public class DumEDSOnStartupJpa implements ApplicationRunner {
             return;
         }
 
-        log.info("EDS first-time setup: scanning {}/export for *.json seed files",
-                System.getProperty("user.dir"));
-        String exportPath = System.getProperty("user.dir") + File.separator + "export";
-        Path dir = Paths.get(exportPath);
-        if (!Files.isDirectory(dir)) {
-            log.info("EDS export directory absent; nothing to seed.");
-            markFirstTimeDone();
-            return;
-        }
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.json")) {
-            for (Path exportFile : stream) {
-                File asFile = exportFile.toFile();
-                if (asFile.exists()) {
-                    log.info("EDS importing seed file: {}", asFile.getName());
-                    exchangeProcess.importFromFile(asFile);
-                }
-            }
-        } catch (IOException e) {
-            log.error("EDS first-time setup I/O failure: {}", e.getMessage(), e);
-        }
+        DumExportFolder.importEach("EDS", file -> {
+            log.info("EDS importing seed file: {}", file.getName());
+            exchangeProcess.importFromFile(file);
+        });
         markFirstTimeDone();
         log.info("EDS first-time setup complete.");
     }

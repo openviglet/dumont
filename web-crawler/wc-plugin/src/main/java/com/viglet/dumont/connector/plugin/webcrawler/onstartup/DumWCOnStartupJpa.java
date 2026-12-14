@@ -1,17 +1,11 @@
 package com.viglet.dumont.connector.plugin.webcrawler.onstartup;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.viglet.dumont.connector.commons.exchange.DumExportFolder;
 import com.viglet.dumont.connector.plugin.webcrawler.export.DumWCExchangeProcess;
 import com.viglet.dumont.connector.plugin.webcrawler.persistence.model.DumWCConfigVar;
 import com.viglet.dumont.connector.plugin.webcrawler.persistence.repository.DumWCConfigVarRepository;
@@ -38,18 +32,7 @@ public class DumWCOnStartupJpa implements ApplicationRunner {
             return;
 
         log.info("First Time Configuration ...");
-        String exportPath = System.getProperty("user.dir") + File.separator + "export";
-        log.info("Reading export directory: {}", exportPath);
-        Path dir = Paths.get(exportPath);
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.json")) {
-            for (Path exportFile : stream) {
-                if (exportFile.toFile().exists()) {
-                    dumWCExchangeProcess.importFromFile(exportFile.toFile());
-                }
-            }
-        } catch (IOException e) {
-            log.error(e.getMessage(), e);
-        }
+        DumExportFolder.importEach("web crawler", dumWCExchangeProcess::importFromFile);
         setFirstTime();
         log.info("Configuration finished.");
     }

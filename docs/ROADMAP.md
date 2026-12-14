@@ -123,8 +123,6 @@ This track has no remaining pending tasks.
 
 ## Track X — Source configuration moves between instances
 
-- 📋 **D387** (deps: —) **A fresh install logs four errors with stack traces because the optional export folder is missing** — Every new container opens with errors that mean nothing went wrong, and they are the first thing an operator reads. → §LXIII.1
-
 ## Track U — Academic repositories as sources (DSpace, OAI-PMH)
 
 ## Track Y — OCR wherever a connector reads a file

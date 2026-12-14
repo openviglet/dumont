@@ -16,18 +16,12 @@
 
 package com.viglet.dumont.connector.plugin.catalog.onstartup;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.viglet.dumont.connector.commons.exchange.DumExportFolder;
 import com.viglet.dumont.connector.plugin.catalog.export.DumCatalogExchangeProcess;
 import com.viglet.dumont.connector.plugin.catalog.persistence.model.DumCatalogConfigVar;
 import com.viglet.dumont.connector.plugin.catalog.persistence.repository.DumCatalogConfigVarRepository;
@@ -61,20 +55,7 @@ public class DumCatalogOnStartupJpa implements ApplicationRunner {
         if (configVarRepository.findById(FIRST_TIME).isPresent()) {
             return;
         }
-        String exportPath = System.getProperty("user.dir") + File.separator + "export";
-        Path dir = Paths.get(exportPath);
-        if (Files.isDirectory(dir)) {
-            log.info("Reading catalog export directory: {}", exportPath);
-            try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.json")) {
-                for (Path exportFile : stream) {
-                    if (exportFile.toFile().exists()) {
-                        exchangeProcess.importFromFile(exportFile.toFile());
-                    }
-                }
-            } catch (IOException e) {
-                log.error(e.getMessage(), e);
-            }
-        }
+        DumExportFolder.importEach("catalog", exchangeProcess::importFromFile);
         setFirstTime();
     }
 

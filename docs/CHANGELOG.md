@@ -866,6 +866,7 @@
 - **D374** — An exported assets source now carries its content field through import, and a test fails on any entity column the exchange bean lacks.
 - **D375** — The AEM, DB and assets source APIs refuse a name with whitespace with 400, and add and first-start imports skip such a source while importing the rest.
 - **D376** — The catalog and EDS imports answer 400 naming the accepted shapes for an upload they cannot use, and import nothing, while first-start files stay lenient.
+- **D387** — A first start with no export folder logs one INFO line per plugin and no error; all six plugins read the folder through one helper.
 
 ## Track Y — OCR wherever a connector reads a file
 

@@ -17,18 +17,12 @@
 
 package com.viglet.dumont.connector.plugin.db.onstartup;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.viglet.dumont.connector.commons.exchange.DumExportFolder;
 import com.viglet.dumont.connector.plugin.db.export.DumDbExchangeProcess;
 import com.viglet.dumont.connector.plugin.db.persistence.model.DumDbConfigVar;
 import com.viglet.dumont.connector.plugin.db.persistence.repository.DumDbConfigVarRepository;
@@ -56,20 +50,7 @@ public class DumDbOnStartupJpa implements ApplicationRunner {
             return;
 
         log.info("First Time Configuration ...");
-        String exportPath = System.getProperty("user.dir") + File.separator + "export";
-        log.info("Reading export directory: {}", exportPath);
-        Path dir = Paths.get(exportPath);
-        String pattern = "*.json";
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, pattern)) {
-            for (Path exportFile : stream) {
-                if (!exportFile.toFile().exists())
-                    continue;
-
-                dumDbExchangeProcess.importFromFile(exportFile.toFile());
-            }
-        } catch (IOException e) {
-            log.error(e.getMessage(), e);
-        }
+        DumExportFolder.importEach("database", dumDbExchangeProcess::importFromFile);
         setFirstTime();
         log.info("Configuration finished.");
     }
