@@ -1109,7 +1109,11 @@
       "siteKey": "Chave do site",
       "siteKeyDesc": "Um valor gravado em todo registro como site_key, para separar os registros deste repositório num índice compartilhado. Em branco, usa o host da URL base.",
       "dspaceFullText": "Texto completo",
-      "dspaceFullTextDesc": "Acrescenta o texto de cada item depois do resumo: o texto que o próprio DSpace extraiu (o pacote TEXT), quando existe, senão o PDF. Arquivos que o público não pode ler são pulados e o item é indexado sem eles. Ligado por padrão; mudar esta opção recomeça a coleta."
+      "dspaceFullTextDesc": "Acrescenta o texto de cada item depois do resumo: o texto que o próprio DSpace extraiu (o pacote TEXT), quando existe, senão o PDF. Arquivos que o público não pode ler são pulados e o item é indexado sem eles. Ligado por padrão; mudar esta opção recomeça a coleta.",
+      "ocr": "OCR",
+      "ocrDesc": "Como os PDFs lidos para o texto completo passam por OCR quando uma página não tem camada de texto legível, como numa tese digitalizada. Requer o Tesseract na máquina do conector.",
+      "ocrEnabled": "OCR de PDFs digitalizados",
+      "ocrEnabledDesc": "Aplica OCR às páginas de um PDF baixado que não trazem texto legível. Desligado, um PDF digitalizado não acrescenta texto. Mudar o OCR recomeça a coleta."
     },
     "dbSource": {
       "general": "Geral",

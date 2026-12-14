@@ -187,7 +187,7 @@ Full text costs a request per address tried, so a large repository takes longer 
 
 #### Scanned PDFs (OCR)
 
-A scanned thesis is a PDF of page images with no text layer, so full text alone reads it as empty. A source can OCR those pages: OCR is off by default, and is set through the API or an import file for now (the console form has no OCR card yet). OCR needs Tesseract on the machine that runs the connector, which the Docker image ships (see [OCR on PDF pages](/docs/connectors/filesystem/#ocr-on-pdf-pages)). It applies to both the generic full text and the DSpace profile's `ORIGINAL` PDFs; the text DSpace already extracted into its `TEXT` bundle is read as is.
+A scanned thesis is a PDF of page images with no text layer, so full text alone reads it as empty. A source can OCR those pages: OCR is off by default. In the console, the **OCR** card appears under the OAI-PMH card once full text is on; turn on **OCR scanned PDFs**, and the settings below show. Through the API or an import file they are the fields in the table. OCR needs Tesseract on the machine that runs the connector, which the Docker image ships (see [OCR on PDF pages](/docs/connectors/filesystem/#ocr-on-pdf-pages)). It applies to both the generic full text and the DSpace profile's `ORIGINAL` PDFs; the text DSpace already extracted into its `TEXT` bundle is read as is.
 
 | Field | Default | What it does |
 |-------|---------|--------------|

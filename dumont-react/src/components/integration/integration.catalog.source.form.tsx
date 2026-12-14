@@ -16,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { TurIntegrationCatalogSource } from "@/models/integration/integration-catalog-source.model";
 import { TurIntegrationCatalogSourceService } from "@/services/integration/integration-catalog-source.service";
-import { IconApi, IconBuildingBank, IconLibrary, IconPlugConnected, IconSettings } from "@tabler/icons-react";
+import { IconApi, IconBuildingBank, IconLibrary, IconPlugConnected, IconScan, IconSettings } from "@tabler/icons-react";
 import { toast } from "@viglet/viglet-design-system";
 import { AdaptiveFormHeader } from "@/components/bento/adaptive-form-header";
 import { useEffect, useMemo } from "react";
@@ -57,6 +57,9 @@ function isHttpUrlOrBlank(text: string | undefined): boolean {
   return !text?.trim() || /^https?:\/\/\S+$/i.test(text.trim());
 }
 
+/** An emptied number field keeps the server's default. */
+const optionalNumber = (value: string): number | null => (value === "" ? null : Number(value));
+
 /** The catalog source publishes to a single SN site; the form edits it as one `site` field. */
 type CatalogFormValues = TurIntegrationCatalogSource & { site?: string };
 
@@ -84,6 +87,9 @@ export const IntegrationCatalogSourceForm: React.FC<Props> = ({ value, isNew, in
   // The DSpace profile (D314) harvests dim and reads the REST API, so it swaps the prefix field for
   // the REST URL and the site key, and its full text is on unless turned off.
   const dspace = form.watch("oaiPmhProfile") === "dspace"
+  const oaiPmhFullText = form.watch("oaiPmhFullText")
+  const fullText = !!form.watch("oaiPmhBaseUrl")?.trim() && (dspace ? oaiPmhFullText !== false : oaiPmhFullText === true)
+  const ocrEnabled = form.watch("ocrEnabled") === true
 
   useEffect(() => {
     form.reset({ ...value, site: value.turSNSites?.[0] ?? "" });
@@ -496,6 +502,35 @@ export const IntegrationCatalogSourceForm: React.FC<Props> = ({ value, isNew, in
                 />
               </SectionCard.Content>
             </SectionCard>
+
+            {/* OCR (D384): only the full text's PDFs are OCR'd, so the card follows that switch. */}
+            {fullText && (
+              <SectionCard variant="amber">
+                <SectionCard.Header icon={IconScan} title={t("forms.catalogSource.ocr")} description={t("forms.catalogSource.ocrDesc")} />
+                <SectionCard.Content>
+                  <FormField control={form.control} name="ocrEnabled"
+                    render={({ field }) => (<FormItemTwoColumns className="rounded-lg border p-4"><FormItemTwoColumns.Left className="space-y-0.5"><FormItemTwoColumns.Label className="text-base">{t("forms.catalogSource.ocrEnabled")}</FormItemTwoColumns.Label><FormItemTwoColumns.Description>{t("forms.catalogSource.ocrEnabledDesc")}</FormItemTwoColumns.Description></FormItemTwoColumns.Left><FormItemTwoColumns.Right><FormControl><GradientSwitch aria-label={t("forms.catalogSource.ocrEnabled")} checked={field.value === true} onCheckedChange={field.onChange} /></FormControl></FormItemTwoColumns.Right></FormItemTwoColumns>)} />
+                  {ocrEnabled && (
+                    <>
+                      <div className="grid grid-cols-2 gap-4">
+                        <FormField control={form.control} name="ocrLanguage"
+                          render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrLanguage")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="eng" type="text" /></FormControl><FormDescription>{t("forms.assetsSource.ocrLanguageDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                        <FormField control={form.control} name="ocrDpi"
+                          render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrDpi")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="300" type="number" min={72} max={1200} onChange={e => field.onChange(optionalNumber(e.target.value))} /></FormControl><FormDescription>{t("forms.assetsSource.ocrDpiDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <FormField control={form.control} name="ocrMinCharsPerPage"
+                          render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrMinCharsPerPage")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="10" type="number" min={0} onChange={e => field.onChange(optionalNumber(e.target.value))} /></FormControl><FormDescription>{t("forms.assetsSource.ocrMinCharsPerPageDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                        <FormField control={form.control} name="ocrMaxUnmappedCharsPerPage"
+                          render={({ field }) => (<FormItem><FormLabel>{t("forms.assetsSource.ocrMaxUnmappedCharsPerPage")}</FormLabel><FormControl><Input {...field} value={field.value ?? ""} placeholder="10" type="number" min={0} step="any" onChange={e => field.onChange(optionalNumber(e.target.value))} /></FormControl><FormDescription>{t("forms.assetsSource.ocrMaxUnmappedCharsPerPageDesc")}</FormDescription><FormMessage /></FormItem>)} />
+                      </div>
+                      <FormField control={form.control} name="ocrInlineImages"
+                        render={({ field }) => (<FormItemTwoColumns className="rounded-lg border p-4"><FormItemTwoColumns.Left className="space-y-0.5"><FormItemTwoColumns.Label className="text-base">{t("forms.assetsSource.ocrInlineImages")}</FormItemTwoColumns.Label><FormItemTwoColumns.Description>{t("forms.assetsSource.ocrInlineImagesDesc")}</FormItemTwoColumns.Description></FormItemTwoColumns.Left><FormItemTwoColumns.Right><FormControl><GradientSwitch aria-label={t("forms.assetsSource.ocrInlineImages")} checked={field.value ?? false} onCheckedChange={field.onChange} /></FormControl></FormItemTwoColumns.Right></FormItemTwoColumns>)} />
+                    </>
+                  )}
+                </SectionCard.Content>
+              </SectionCard>
+            )}
           </TabsContent>
         </Tabs>
 

@@ -150,27 +150,31 @@ a warning before anything is overwritten or removed.
 
 ## LXII OCR wherever a connector reads a file
 
-### LXII.2 OCR on repository sources (D384)
+### LXII.5 Page numbers in repository full text (D388)
 
-**Where it happened.** An education site harvests its DSpace repository through Dumont
-(Track U). Some items have no TEXT bundle: they are scans of paper, so only OCR of the
-original bitstream brings their words to search.
+**Where it showed up.** D384 asked that OCR'd text keep its page for citations. That
+holds for every PDF a repository source reads, not only scanned pages: a thesis is cited
+by page, and a hit in a 300-page text that cannot say where it matched sends the reader
+paging through the PDF.
 
-**What landed.** Catalog sources carry the assets OCR settings (`ocrEnabled` and five
-more), off by default, through the API and export. `DumOcrSettings` lives in
-connector-commons; both repository fetchers read with the source's settings or with OCR
-disabled, and the run notes count OCR'd pages and, under DSpace, items that gave no
-text.
+**What happens.** `DumHttpOaiPmhFullTextFetcher` and `DumHttpDSpaceRest` read a PDF
+through `DumTextExtractor` into one string appended to `text`. Tika knows the page
+boundaries (the PDF parser emits a `div class="page"` per page in its XHTML), but the
+plain-text handler drops them.
 
-**What is left.**
-- The console has no OCR card on the catalog source form
-  (`integration.catalog.source.form.tsx`): the six fields, with the assets card's labels
-  and the `forms.catalogSource.*` keys in en and pt. Until then OCR is set by API or import.
-- OCR'd text keeps no page number. Tika's per-page output would let the text carry page
-  marks a citation can point at; decide how they reach the indexed document.
+**What the product should do.** Extract with a handler that keeps the page breaks, and
+decide how they reach the index. Two candidates:
+- **Inline marks** in `text`, e.g. a form feed per page: cheap, no schema change, but a
+  snippet must be mapped back to a page by Turing or the client.
+- **A page field**, a multi-valued `text_pages` with one value per page: a highlight
+  names the value it matched, so the page is its index; it costs a new field in the
+  OAI-PMH and DSpace schemas and doubles the stored text.
 
-**Done when** a source turns OCR on from the console, and a search hit on OCR'd text can
-name its page.
+Pick against what Viglet Turing's highlighter returns for a multi-valued field before
+building. Keep the one-million-character cap over the whole document.
+
+**Done when** a test fed a two-page PDF finds each page's words tied to its page number
+in the indexed document.
 
 ## LXIII Track X: Source configuration moves between instances
 

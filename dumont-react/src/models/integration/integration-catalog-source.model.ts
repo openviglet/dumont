@@ -40,6 +40,14 @@ export type TurIntegrationCatalogSource = {
   dspaceListing?: "auto" | "oai" | "rest";
   /** The `site_key` every DSpace record carries; blank means the OAI-PMH base URL's host. */
   siteKey?: string;
+  /** OCR of the full text's scanned PDF pages (D384); off unless `true`. */
+  ocrEnabled?: boolean;
+  /** The OCR settings, as an assets source has them; null keeps the default. */
+  ocrInlineImages?: boolean | null;
+  ocrLanguage?: string | null;
+  ocrDpi?: number | null;
+  ocrMinCharsPerPage?: number | null;
+  ocrMaxUnmappedCharsPerPage?: number | null;
   /** Turing Semantic Navigation site(s) this source publishes to. */
   turSNSites: string[];
 };
