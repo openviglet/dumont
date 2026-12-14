@@ -111,7 +111,7 @@ Tells you whether a source is running now, and how its last finished run ended. 
 |---|---|
 | `state` | `running` while a run holds the source, else `idle`. |
 | `startedAt`, `operation` | The current run's start and kind (`INDEX_ALL`, `REINDEX_ALL`). `null` when idle. |
-| `lastRun` | The most recent finished run, as [Indexing Statistics](#indexing-statistics) lists it: `partial` is `true` for a run that stopped before reaching everything, and `notes` says why. `null` before the first run. |
+| `lastRun` | The most recent finished run, as [Indexing Statistics](#indexing-statistics) lists it: `partial` is `true` for a run that stopped before reaching everything, and `notes` says why. `null` before the first run. A run that failed with an error ends too: the source goes back to `idle`, and `lastRun` is partial with a warning naming the error, for example `Run failed: java.lang.NoClassDefFoundError: ...`. |
 
 `404` when no connector plugin manages a source with this name. Every full run is counted here: one started from this API, from the scheduler, or from a connector's own `/{id}/indexAll` (AEM, Catalog, Database, Assets).
 

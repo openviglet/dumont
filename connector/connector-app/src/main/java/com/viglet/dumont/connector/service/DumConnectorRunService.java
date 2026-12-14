@@ -15,6 +15,8 @@
 
 package com.viglet.dumont.connector.service;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 
 import com.viglet.dumont.connector.commons.plugin.DumConnectorPlugin;
@@ -26,12 +28,16 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * The one way a whole-source run starts, for the API, the scheduler and every plugin's own source
  * API alike (D124, D128, D379): take the source's run lock, track the start, and hand the run to its
- * plugin. The lock is released by {@code finishIndexing} when the run ends; a start that throws
- * before the plugin hands the run off releases it here, so a failed start never strands the source.
+ * plugin. The lock is released by {@code finishIndexing} when the run ends; a start or a run that
+ * throws, an {@link Error} included, releases it here and writes a failed run record (D385), so a
+ * failure never strands the source.
  */
 @Slf4j
 @Service
 public class DumConnectorRunService implements DumConnectorRunStarter {
+
+    /** Within the 1000 characters the run record's note and warning columns hold. */
+    private static final int MAX_NOTE = 500;
 
     private final DumConnectorIndexingService indexingService;
     private final DumConnectorRunLauncher launcher;
@@ -51,16 +57,17 @@ public class DumConnectorRunService implements DumConnectorRunStarter {
      * {@inheritDoc}
      * <p>
      * A run that throws on the background thread releases the lock there, for the same reason a
-     * start that throws does: nothing else would.
+     * start that throws does: nothing else would. An {@link Error} counts too (D385): a plugin missing
+     * a class at runtime throws {@code NoClassDefFoundError}, which the async executor only logs.
      */
     @Override
     public RunStart startIndexAllInBackground(DumConnectorPlugin plugin, String source) {
         return begin(plugin, source, OperationType.INDEX_ALL, () -> launcher.launch(() -> {
             try {
                 plugin.indexAll(source);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) { // NOSONAR java:S1181 - an Error must release the source too (D385)
                 log.error("Run of source '{}' failed: {}", source, e.getMessage(), e);
-                indexingService.finishProcessing(source);
+                abandon(plugin, source, e);
             }
         }));
     }
@@ -78,11 +85,42 @@ public class DumConnectorRunService implements DumConnectorRunStarter {
             }
             indexingService.trackIndexingStart(source, plugin.getProviderName(), operation);
             run.run();
-        } catch (RuntimeException e) {
-            indexingService.finishProcessing(source);
+        } catch (RuntimeException | Error e) { // NOSONAR java:S1181 - released, recorded and rethrown (D385)
+            abandon(plugin, source, e);
             throw e;
         }
         return RunStart.STARTED;
+    }
+
+    /**
+     * Ends a run that threw instead of finishing (D385). A run that ends well is released by
+     * {@code finishIndexing}, so this runs on failure only: releasing on every exit would free the
+     * source twice, or early for a plugin that hands its work to another thread. When the run's start
+     * was tracked and nothing closed it, a partial run record is written whose warning names the
+     * throwable, so the run endpoint answers idle with a last run saying what went wrong. The lock is
+     * released whatever writing that record does.
+     */
+    private void abandon(DumConnectorPlugin plugin, String source, Throwable failure) {
+        try {
+            String provider = plugin.getProviderName();
+            if (indexingService.pendingRun(source, provider).isPresent()) {
+                List<String> reason = List.of(failureNote(failure));
+                indexingService.recordRunOutcome(source, provider, true, reason, reason);
+                indexingService.completeIndexingStats(source, provider);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not record the failed run of source '{}': {}", source, e.getMessage(), e);
+        } finally {
+            indexingService.finishProcessing(source);
+        }
+    }
+
+    /** The run record's line for a run that threw: the class, and the message when there is one. */
+    static String failureNote(Throwable failure) {
+        String message = failure.getMessage();
+        String note = "Run failed: " + failure.getClass().getName()
+                + (message == null || message.isBlank() ? "" : ": " + message);
+        return note.length() > MAX_NOTE ? note.substring(0, MAX_NOTE - 3) + "..." : note;
     }
 
     /**

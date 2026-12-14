@@ -205,32 +205,6 @@ Tesseract (D383). **Workaround:** none; the consumer's FI167 waits on this line.
 **Done when** a DSpace source with OCR on, fed a scanned PDF with no TEXT bundle,
 indexes the item with its OCR'd text and the run record counts the pages.
 
-### LXII.4 A run that dies on an Error (D385)
-
-**Where it happened.** The run in D386: `DumConnectorRunLauncher.launch` threw a
-`NoClassDefFoundError`, which `SimpleAsyncUncaughtExceptionHandler` logged and dropped.
-
-**What happens.** `GET /api/v2/connector/run/{source}` keeps answering `state: running`
-with the run's `startedAt` and `lastRun: null` minutes later. No run record is written,
-and the next `indexAll` for that source is refused with 409 until a restart.
-`DumConnectorRunService` catches `RuntimeException` alone, in the background runnable of
-`startIndexAllInBackground` and in `begin`, which the synchronous `start` uses, so an
-`Error` skips `finishProcessing(source)` on both paths.
-
-**What the product should do.**
-- Catch `RuntimeException | Error` on both paths and release the hold there, on failure
-  only. A run that ends well is released by `finishIndexing`; an unconditional `finally`
-  would release it twice, or early for a plugin that hands the work to another thread.
-- Write a failed run record with the throwable's class and message through
-  `recordRunOutcome(source, provider, ...)` and `completeIndexingStats`, so the run
-  endpoint answers `idle` with a `lastRun` whose warning names what went wrong.
-
-**Tests.** A background run and a synchronous `start` that each throw
-`NoClassDefFoundError`.
-
-**Done when** both leave the source idle, with a failed run record naming the error, and
-the next `indexAll` is accepted.
-
 ### LXII.3 A plugin's own jars in the image (D386)
 
 **Where it happened.** Proving D383 in the published image (the hung run that followed

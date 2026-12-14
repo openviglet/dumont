@@ -19,20 +19,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import com.viglet.dumont.connector.commons.plugin.DumConnectorPlugin;
 import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.persistence.model.DumConnectorIndexingStatsModel.OperationType;
+import com.viglet.dumont.connector.service.DumConnectorIndexingService.PendingStats;
 
 /**
  * D379: a plugin's own source API starts its run through the run service, so it takes the lock and
@@ -101,6 +106,76 @@ class DumConnectorRunServiceBackgroundTest {
         launcher.runAll();
 
         verify(indexingService).finishProcessing("src");
+    }
+
+    @Test
+    void aRunThatThrowsAnErrorInTheBackgroundReleasesTheLockAndRecordsTheFailure() {
+        when(indexingService.tryStartProcessing("src")).thenReturn(true);
+        when(indexingService.pendingRun("src", "turing")).thenReturn(Optional.of(
+                new PendingStats(Instant.now(), OperationType.INDEX_ALL)));
+        doThrow(new NoClassDefFoundError("org/apache/tika/parser/ocr/TesseractOCRConfig"))
+                .when(plugin).indexAll("src");
+
+        runService.startIndexAllInBackground(plugin, "src");
+        launcher.runAll();
+
+        String note = "Run failed: java.lang.NoClassDefFoundError: "
+                + "org/apache/tika/parser/ocr/TesseractOCRConfig";
+        InOrder order = inOrder(indexingService);
+        order.verify(indexingService).recordRunOutcome("src", "turing", true, List.of(note),
+                List.of(note));
+        order.verify(indexingService).completeIndexingStats("src", "turing");
+        order.verify(indexingService).finishProcessing("src");
+    }
+
+    @Test
+    void aSynchronousStartThatThrowsAnErrorReleasesTheLockAndRethrows() {
+        when(indexingService.tryStartProcessing("src")).thenReturn(true);
+        when(indexingService.pendingRun("src", "turing")).thenReturn(Optional.of(
+                new PendingStats(Instant.now(), OperationType.INDEX_ALL)));
+        doThrow(new NoClassDefFoundError("Missing")).when(plugin).indexAll("src");
+
+        assertThatThrownBy(() -> runService.start(plugin, "src", OperationType.INDEX_ALL))
+                .isInstanceOf(NoClassDefFoundError.class);
+
+        verify(indexingService).completeIndexingStats("src", "turing");
+        verify(indexingService).finishProcessing("src");
+    }
+
+    @Test
+    void aFailureAfterTheRunClosedItsRecordWritesNoSecondOne() {
+        when(indexingService.tryStartProcessing("src")).thenReturn(true);
+        when(indexingService.pendingRun("src", "turing")).thenReturn(Optional.empty());
+        doThrow(new IllegalStateException("late")).when(plugin).indexAll("src");
+
+        runService.startIndexAllInBackground(plugin, "src");
+        launcher.runAll();
+
+        verify(indexingService, never()).completeIndexingStats(any(), any());
+        verify(indexingService).finishProcessing("src");
+    }
+
+    @Test
+    void aRecordThatCannotBeWrittenStillReleasesTheLock() {
+        when(indexingService.tryStartProcessing("src")).thenReturn(true);
+        when(indexingService.pendingRun("src", "turing")).thenReturn(Optional.of(
+                new PendingStats(Instant.now(), OperationType.INDEX_ALL)));
+        doThrow(new NoClassDefFoundError("Missing")).when(plugin).indexAll("src");
+        doThrow(new IllegalStateException("db down")).when(indexingService)
+                .completeIndexingStats("src", "turing");
+
+        runService.startIndexAllInBackground(plugin, "src");
+        launcher.runAll();
+
+        verify(indexingService).finishProcessing("src");
+    }
+
+    @Test
+    void theFailureNoteNamesTheClassAndBoundsTheMessage() {
+        assertThat(DumConnectorRunService.failureNote(new OutOfMemoryError()))
+                .isEqualTo("Run failed: java.lang.OutOfMemoryError");
+        assertThat(DumConnectorRunService.failureNote(new IllegalStateException("x".repeat(2000))))
+                .hasSize(500).endsWith("...");
     }
 
     @Test
