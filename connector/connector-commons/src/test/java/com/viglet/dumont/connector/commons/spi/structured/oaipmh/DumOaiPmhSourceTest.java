@@ -38,6 +38,7 @@ import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourcePlugin;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourceProvider;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 
 /** Harvesting an OAI-PMH 2.0 repository as a structured source (roadmap D315). */
 class DumOaiPmhSourceTest {
@@ -401,6 +402,46 @@ class DumOaiPmhSourceTest {
                 "the .pdf on the repository's host is tried first; the other host never");
         assertEquals("dc:description + fulltext:https://REPO.example/bitstream/1/paper.PDF",
                 r.provenance().get("text").selector());
+    }
+
+    @Test
+    void fullTextReadsWithTheSourcesOcrSettingsAndTheRunCountsItsPages() {
+        List<DumOcrSettings> seen = new ArrayList<>();
+        DumOcrSettings ocr = new DumOcrSettings(null, "por", null, null, null);
+        DumOaiPmhFullTextFetcher scanned = new DumOaiPmhFullTextFetcher() {
+            @Override
+            public Optional<String> text(String url, String host) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<DumFullText> read(String url, String host, DumOcrSettings settings) {
+                seen.add(settings);
+                return Optional.of(new DumFullText("Ata de 1931.", 3));
+            }
+        };
+        DumOaiPmhSource source = DumOaiPmhSource.builder(BASE, recording(pages(listRecords(
+                "2026-11-01T10:00:00Z", null, record("oai:repo:1", "One",
+                        "<dc:identifier>https://repo.example/bitstream/1/ata.pdf</dc:identifier>")))))
+                .sourceName("repo").fullText(scanned).ocr(ocr).build();
+        source.discover();
+
+        assertEquals("Ata de 1931.", source.extract("oai:repo:1").orElseThrow().values().get("text"));
+        assertEquals(List.of(ocr), seen);
+        assertTrue(source.runNotes().contains("OCR ran on 3 page(s) in 1 item(s)"), source.runNotes().toString());
+    }
+
+    @Test
+    void aFetcherWrittenBeforeOcrStillReadsItsText() {
+        DumOaiPmhSource source = DumOaiPmhSource.builder(BASE, recording(pages(listRecords(
+                "2026-11-01T10:00:00Z", null, record("oai:repo:1", "One",
+                        "<dc:identifier>https://repo.example/bitstream/1/paper.pdf</dc:identifier>")))))
+                .sourceName("repo").fullText((url, host) -> Optional.of("Body."))
+                .ocr(new DumOcrSettings(null, "por", null, null, null)).build();
+        source.discover();
+
+        assertEquals("Body.", source.extract("oai:repo:1").orElseThrow().values().get("text"));
+        assertTrue(source.runNotes().stream().noneMatch(n -> n.startsWith("OCR ran")));
     }
 
     @Test

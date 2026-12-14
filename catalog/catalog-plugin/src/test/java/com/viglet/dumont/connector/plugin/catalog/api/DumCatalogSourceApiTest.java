@@ -206,6 +206,45 @@ class DumCatalogSourceApiTest {
     }
 
     @Test
+    void turningOcrOnSavesItsSettingsAndRereadsTheRepository() {
+        DumCatalogSource existing = DumCatalogSource.builder().id("a").oaiPmhWatermark("2026-11-03T10:00:00Z")
+                .build();
+        when(repository.findById("a")).thenReturn(Optional.of(existing));
+        DumCatalogSourceRequest req = new DumCatalogSourceRequest();
+        req.setName("repo");
+        req.setOaiPmhBaseUrl("https://repo.example/oai");
+        req.setOcrEnabled(true);
+        req.setOcrLanguage(" por ");
+        req.setOcrDpi(200);
+
+        api.catalogSourceUpdate("a", req);
+
+        assertThat(existing.getOcrEnabled()).isTrue();
+        assertThat(existing.getOcrLanguage()).isEqualTo("por");
+        assertThat(existing.getOcrDpi()).isEqualTo(200);
+        assertThat(existing.getOaiPmhWatermark()).as("scanned items are read again").isNull();
+
+        existing.setOaiPmhWatermark("2026-11-04T10:00:00Z");
+        api.catalogSourceUpdate("a", req);
+        assertThat(existing.getOaiPmhWatermark()).as("the same settings keep it").isNotNull();
+    }
+
+    @Test
+    void anInvalidOcrSettingIsRefused() {
+        DumCatalogSource existing = DumCatalogSource.builder().id("a").build();
+        when(repository.findById("a")).thenReturn(Optional.of(existing));
+        DumCatalogSourceRequest req = new DumCatalogSourceRequest();
+        req.setName("repo");
+        req.setOaiPmhBaseUrl("https://repo.example/oai");
+        req.setOcrEnabled(true);
+        req.setOcrDpi(-5);
+
+        assertThatThrownBy(() -> api.catalogSourceUpdate("a", req))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void updateNotFound() {
         when(repository.findById("a")).thenReturn(Optional.empty());
         assertThat(api.catalogSourceUpdate("a", new DumCatalogSourceRequest()).getStatusCode())

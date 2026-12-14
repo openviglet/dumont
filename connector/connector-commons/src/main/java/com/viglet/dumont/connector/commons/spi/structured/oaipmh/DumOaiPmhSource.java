@@ -48,6 +48,7 @@ import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSchema;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
 import com.viglet.dumont.connector.commons.spi.structured.provenance.DumFieldProvenance;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.turing.commons.se.field.TurSEFieldType;
 
 import lombok.extern.slf4j.Slf4j;
@@ -216,6 +217,8 @@ public final class DumOaiPmhSource implements DumStructuredSource {
     private final DumOaiPmhState state;
     private final boolean incrementalEnabled;
     private final DumOaiPmhFullTextFetcher fullText;
+    private final DumOcrSettings ocr;
+    private final DumFullTextTally tally;
     private final DumDSpaceProfile dspace;
     private final DumStructuredSchema schema;
     private final String host;
@@ -240,6 +243,8 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         this.state = builder.state;
         this.incrementalEnabled = builder.incremental;
         this.fullText = builder.fullText;
+        this.ocr = builder.ocr;
+        this.tally = new DumFullTextTally(builder.ocr != null);
         this.dspace = builder.dspace;
         this.schema = (builder.dspace != null ? DumDSpaceProfile.SCHEMA : SCHEMA).withLabels(builder.labels);
         this.host = URI.create(this.baseUrl).getHost();
@@ -310,6 +315,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
     public synchronized List<String> runNotes() {
         records();
         List<String> all = new ArrayList<>(notes);
+        all.addAll(tally.notes());
         if (dspace != null) {
             all.addAll(dspace.notes());
         }
@@ -379,9 +385,10 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         }
         for (String url : fullTextCandidates(item, host)) {
             try {
-                Optional<String> text = fullText.text(url, host).filter(t -> !t.isBlank());
+                Optional<DumFullText> text = fullText.read(url, host, ocr).filter(t -> !t.text().isBlank());
                 if (text.isPresent()) {
-                    return Optional.of(new FullText(url, text.get()));
+                    tally.read(text.get());
+                    return Optional.of(new FullText(url, text.get().text()));
                 }
             } catch (IOException | RuntimeException e) {
                 log.info("OAI-PMH source '{}' read no full text for '{}' from {}: {}", sourceName,
@@ -766,6 +773,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         private DumOaiPmhState state = new DumInMemoryOaiPmhState();
         private boolean incremental = true;
         private DumOaiPmhFullTextFetcher fullText;
+        private DumOcrSettings ocr;
         private DumDSpaceProfile dspace;
         private Map<String, Map<String, String>> labels = Map.of();
 
@@ -835,6 +843,16 @@ public final class DumOaiPmhSource implements DumStructuredSource {
          */
         public Builder fullText(DumOaiPmhFullTextFetcher fullText) {
             this.fullText = fullText;
+            return this;
+        }
+
+        /**
+         * OCR for the PDFs {@link #fullText(DumOaiPmhFullTextFetcher)} reads (D384): {@code null},
+         * the default, is OCR off, so a scanned PDF reads as empty; settings turn it on, page by
+         * page, with those settings. The DSpace profile takes its own, through its builder.
+         */
+        public Builder ocr(DumOcrSettings ocr) {
+            this.ocr = ocr;
             return this;
         }
 

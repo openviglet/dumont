@@ -28,12 +28,14 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 
+import org.apache.tika.metadata.Metadata;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 import com.viglet.dumont.connector.commons.http.DumHttpRetry;
 import com.viglet.dumont.connector.commons.http.DumPacer;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.commons.text.DumTextExtractor;
 
 import lombok.extern.slf4j.Slf4j;
@@ -106,14 +108,21 @@ public final class DumHttpOaiPmhFullTextFetcher implements DumOaiPmhFullTextFetc
 
     @Override
     public Optional<String> text(String url, String host) throws IOException {
-        return fetch(URI.create(url), host, true);
+        return read(url, host, null).map(DumFullText::text);
+    }
+
+    /** {@inheritDoc} Each PDF parses with {@code ocr} laid over the defaults, or with OCR off. */
+    @Override
+    public Optional<DumFullText> read(String url, String host, DumOcrSettings ocr) throws IOException {
+        return fetch(URI.create(url), host, true, ocr);
     }
 
     /**
      * @param landing whether an HTML answer may name its PDF through {@code citation_pdf_url}; the
      *                PDF it names is fetched with this off, so one landing page is all that is read
      */
-    private Optional<String> fetch(URI start, String host, boolean landing) throws IOException {
+    private Optional<DumFullText> fetch(URI start, String host, boolean landing, DumOcrSettings ocr)
+            throws IOException {
         URI uri = start;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             if (!onHost(uri, host)) {
@@ -136,7 +145,7 @@ public final class DumHttpOaiPmhFullTextFetcher implements DumOaiPmhFullTextFetc
                 if (status / 100 != 2) {
                     throw new IOException("HTTP %d from %s".formatted(status, DumHttpRetry.redact(uri.toString())));
                 }
-                return answer(uri, response, body, host, landing);
+                return answer(uri, response, body, host, landing, ocr);
             }
         }
         log.info("Not fetching full text from {}: more than {} redirects", DumHttpRetry.redact(start.toString()),
@@ -145,18 +154,18 @@ public final class DumHttpOaiPmhFullTextFetcher implements DumOaiPmhFullTextFetc
     }
 
     /** A 2xx answer: a landing page's PDF when it names one and may, else the body as a PDF. */
-    private Optional<String> answer(URI uri, HttpResponse<InputStream> response, InputStream body, String host,
-            boolean landing) throws IOException {
+    private Optional<DumFullText> answer(URI uri, HttpResponse<InputStream> response, InputStream body,
+            String host, boolean landing, DumOcrSettings ocr) throws IOException {
         String contentType = response.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
         if (!landing || !contentType.startsWith("text/html")) {
-            return read(uri, response, body, contentType);
+            return read(uri, response, body, contentType, ocr);
         }
         Optional<URI> pdf = citationPdf(body, uri);
         if (pdf.isEmpty()) {
             log.debug("No full text at {}: a page naming no citation_pdf_url", DumHttpRetry.redact(uri.toString()));
             return Optional.empty();
         }
-        return fetch(pdf.get(), host, false);
+        return fetch(pdf.get(), host, false, ocr);
     }
 
     /**
@@ -178,8 +187,8 @@ public final class DumHttpOaiPmhFullTextFetcher implements DumOaiPmhFullTextFetc
         }
     }
 
-    private Optional<String> read(URI uri, HttpResponse<InputStream> response, InputStream body,
-            String contentType) {
+    private Optional<DumFullText> read(URI uri, HttpResponse<InputStream> response, InputStream body,
+            String contentType, DumOcrSettings ocr) {
         if (!isPdf(contentType, uri.getPath())) {
             log.debug("No full text at {}: served as '{}'", DumHttpRetry.redact(uri.toString()), contentType);
             return Optional.empty();
@@ -190,8 +199,11 @@ public final class DumHttpOaiPmhFullTextFetcher implements DumOaiPmhFullTextFetc
                     length.getAsLong(), extractor.maxBytes());
             return Optional.empty();
         }
-        DumTextExtractor.Extraction extraction = extractor.extract(body);
-        return extraction.hasText() ? Optional.of(extraction.text().strip()) : Optional.empty();
+        Metadata metadata = new Metadata();
+        DumTextExtractor.Extraction extraction = extractor.extract(body, metadata, DumFullText.parseSetup(ocr));
+        return extraction.hasText()
+                ? Optional.of(new DumFullText(extraction.text().strip(), DumFullText.ocrPages(metadata)))
+                : Optional.empty();
     }
 
     private HttpResponse<InputStream> send(URI uri) throws IOException {

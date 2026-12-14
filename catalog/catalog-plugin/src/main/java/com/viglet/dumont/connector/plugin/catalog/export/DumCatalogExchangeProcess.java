@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.plugin.catalog.persistence.model.DumCatalogSource;
 import com.viglet.dumont.connector.plugin.catalog.source.DumCatalogSourceProvider;
 import com.viglet.dumont.connector.plugin.catalog.persistence.repository.DumCatalogSourceRepository;
@@ -67,6 +68,12 @@ public class DumCatalogExchangeProcess {
     private static final String DSPACE_REST_URL = "dspaceRestUrl";
     private static final String DSPACE_LISTING = "dspaceListing";
     private static final String SITE_KEY = "siteKey";
+    private static final String OCR_ENABLED = "ocrEnabled";
+    private static final String OCR_LANGUAGE = "ocrLanguage";
+    private static final String OCR_DPI = "ocrDpi";
+    private static final String OCR_MIN_CHARS_PER_PAGE = "ocrMinCharsPerPage";
+    private static final String OCR_MAX_UNMAPPED_CHARS_PER_PAGE = "ocrMaxUnmappedCharsPerPage";
+    private static final String OCR_INLINE_IMAGES = "ocrInlineImages";
     private static final String SOURCES = "sources";
     private static final String ACCEPTED = "a JSON array of catalog sources, or an object with a \"sources\" array,"
             + " where a source has a \"name\" and a \"catalogUrl\", \"jsonApiManifest\" or \"oaiPmhBaseUrl\"";
@@ -111,6 +118,15 @@ public class DumCatalogExchangeProcess {
             json.putOpt(DSPACE_REST_URL, source.getDspaceRestUrl());
             json.putOpt(DSPACE_LISTING, source.getDspaceListing());
             json.putOpt(SITE_KEY, source.getSiteKey());
+            // OCR (D384) travels under the assets sources' keys (D357), and only once it says anything.
+            if (Boolean.TRUE.equals(source.getOcrEnabled())) {
+                json.put(OCR_ENABLED, true);
+            }
+            json.putOpt(OCR_LANGUAGE, source.getOcrLanguage());
+            json.putOpt(OCR_DPI, source.getOcrDpi());
+            json.putOpt(OCR_MIN_CHARS_PER_PAGE, source.getOcrMinCharsPerPage());
+            json.putOpt(OCR_MAX_UNMAPPED_CHARS_PER_PAGE, source.getOcrMaxUnmappedCharsPerPage());
+            json.putOpt(OCR_INLINE_IMAGES, source.getOcrInlineImages());
             array.put(json);
         }
         return array.toString(2);
@@ -225,9 +241,37 @@ public class DumCatalogExchangeProcess {
             source.setSiteKey(json.optString(SITE_KEY, null));
             source.setOaiPmhFullText(json.has(OAI_PMH_FULL_TEXT) ? Boolean.valueOf(json.optBoolean(OAI_PMH_FULL_TEXT))
                     : DumCatalogSourceProvider.isDSpace(source) ? null : Boolean.FALSE);
+            importOcr(source, json);
         }
         sourceRepository.save(source);
         log.info("Imported catalog source '{}'", name);
+    }
+
+    /**
+     * A source's OCR (D384), as an export wrote it: off unless {@code ocrEnabled} is true. Settings
+     * that fail validation fall back to the defaults with a warning, as an assets import does, rather
+     * than refusing the whole file.
+     */
+    private static void importOcr(DumCatalogSource source, JSONObject json) {
+        DumOcrSettings ocr = new DumOcrSettings(
+                json.has(OCR_INLINE_IMAGES) ? json.optBoolean(OCR_INLINE_IMAGES) : null,
+                json.optString(OCR_LANGUAGE, null),
+                json.has(OCR_DPI) ? json.optInt(OCR_DPI) : null,
+                json.has(OCR_MIN_CHARS_PER_PAGE) ? json.optInt(OCR_MIN_CHARS_PER_PAGE) : null,
+                json.has(OCR_MAX_UNMAPPED_CHARS_PER_PAGE)
+                        ? Float.valueOf(json.optFloat(OCR_MAX_UNMAPPED_CHARS_PER_PAGE)) : null).normalized();
+        try {
+            ocr.validate();
+        } catch (IllegalArgumentException e) {
+            log.warn("Catalog source {} imported with default OCR settings: {}", source.getName(), e.getMessage());
+            ocr = DumOcrSettings.DEFAULTS;
+        }
+        source.setOcrEnabled(json.optBoolean(OCR_ENABLED, false));
+        source.setOcrInlineImages(ocr.inlineImages());
+        source.setOcrLanguage(ocr.language());
+        source.setOcrDpi(ocr.dpi());
+        source.setOcrMinCharsPerPage(ocr.minCharsPerPage());
+        source.setOcrMaxUnmappedCharsPerPage(ocr.maxUnmappedCharsPerPage());
     }
 
     /** The manifest as a JSON object, so an export stays readable; its text when it does not parse. */

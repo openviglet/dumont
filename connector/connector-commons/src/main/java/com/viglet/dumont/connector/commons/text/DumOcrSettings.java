@@ -7,7 +7,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-package com.viglet.dumont.connector.assets.commons;
+package com.viglet.dumont.connector.commons.text;
 
 import java.util.regex.Pattern;
 
@@ -18,10 +18,11 @@ import org.apache.tika.parser.pdf.PDFParserConfig;
 
 /**
  * One source's OCR settings (roadmap <strong>D357</strong>), laid over the defaults
- * {@link DumFileUtils} parses with. Every field is optional, and one left {@code null} keeps the
- * default: no inline-image OCR, Tesseract's {@code eng}, the render DPI Tika picks, and Tika's
- * {@code AUTO} thresholds (a page is OCR'd when it has fewer than 10 text-layer characters or more
- * than 10 unmapped ones).
+ * {@link #configureDefaults(ParseContext)} sets. Every field is optional, and one left {@code null}
+ * keeps the default: no inline-image OCR, Tesseract's {@code eng}, the render DPI Tika picks, and
+ * Tika's {@code AUTO} thresholds (a page is OCR'd when it has fewer than 10 text-layer characters or
+ * more than 10 unmapped ones). Lives beside {@link DumTextExtractor} (D384) so every source that
+ * reads a file, assets and repository sources alike, takes the same settings.
  *
  * @param inlineImages            OCR each image placed inside a PDF page as well, for documents
  *                                whose text lives only in pictures beside a text layer
@@ -80,10 +81,49 @@ public record DumOcrSettings(Boolean inlineImages, String language, Integer dpi,
     }
 
     /**
-     * Lays these settings over the ones {@link DumFileUtils#configure(ParseContext)} put in
+     * OCR decided page by page (D357): a PDF page is rendered and OCR'd only when its text layer is
+     * short or mostly unmapped Unicode, which is Tika's {@code AUTO} strategy. Images embedded in a
+     * page are not extracted, so the logo, signature and stamps of a born-digital document are not
+     * OCR'd one by one; a scanned page still is, as a whole page.
+     */
+    public static void configureDefaults(ParseContext context) {
+        PDFParserConfig pdfConfig = new PDFParserConfig();
+        pdfConfig.setExtractInlineImages(false);
+        OcrConfig ocr = new OcrConfig();
+        ocr.setStrategy(OcrConfig.Strategy.AUTO);
+        pdfConfig.setOcr(ocr);
+        context.set(TesseractOCRConfig.class, new TesseractOCRConfig());
+        context.set(PDFParserConfig.class, pdfConfig);
+    }
+
+    /**
+     * No OCR at all (D384): no page is rendered for it and Tesseract is never invoked, whether or not
+     * it is installed. What a source that has not turned OCR on parses with, so installing Tesseract
+     * on the host never changes what such a source indexes.
+     */
+    public static void disable(ParseContext context) {
+        PDFParserConfig pdfConfig = new PDFParserConfig();
+        pdfConfig.setExtractInlineImages(false);
+        OcrConfig ocr = new OcrConfig();
+        ocr.setStrategy(OcrConfig.Strategy.NO_OCR);
+        pdfConfig.setOcr(ocr);
+        TesseractOCRConfig tesseract = new TesseractOCRConfig();
+        tesseract.setSkipOcr(true);
+        context.set(TesseractOCRConfig.class, tesseract);
+        context.set(PDFParserConfig.class, pdfConfig);
+    }
+
+    /** The defaults, then these settings over them: one parse's whole OCR setup. */
+    public void configure(ParseContext context) {
+        configureDefaults(context);
+        applyTo(context);
+    }
+
+    /**
+     * Lays these settings over the ones {@link #configureDefaults(ParseContext)} put in
      * {@code context}. Called once per parse, after that setup.
      */
-    void applyTo(ParseContext context) {
+    public void applyTo(ParseContext context) {
         if (isDefault()) {
             return;
         }

@@ -56,5 +56,11 @@ public class DumCatalogSourceRequest {
     private String dspaceRestUrl;
     private String dspaceListing;
     private String siteKey;
+    private Boolean ocrEnabled;
+    private String ocrLanguage;
+    private Integer ocrDpi;
+    private Integer ocrMinCharsPerPage;
+    private Float ocrMaxUnmappedCharsPerPage;
+    private Boolean ocrInlineImages;
     private Collection<String> turSNSites = new HashSet<>();
 }

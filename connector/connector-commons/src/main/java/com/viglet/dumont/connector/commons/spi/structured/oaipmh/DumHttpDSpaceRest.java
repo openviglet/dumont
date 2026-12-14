@@ -28,8 +28,11 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
 
+import org.apache.tika.metadata.Metadata;
+
 import com.viglet.dumont.connector.commons.http.DumHttpRetry;
 import com.viglet.dumont.connector.commons.http.DumPacer;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.commons.text.DumTextExtractor;
 
 import lombok.extern.slf4j.Slf4j;
@@ -93,6 +96,12 @@ public final class DumHttpDSpaceRest implements DumDSpaceRest {
 
     @Override
     public Optional<String> text(String url, String host) throws IOException {
+        return read(url, host, null).map(DumFullText::text);
+    }
+
+    /** {@inheritDoc} A PDF parses with {@code ocr} laid over the defaults, or with OCR off. */
+    @Override
+    public Optional<DumFullText> read(String url, String host, DumOcrSettings ocr) throws IOException {
         HttpResponse<InputStream> response = follow(url, host, "text/plain, application/pdf, */*;q=0.1");
         URI uri = response.uri();
         try (InputStream body = response.body()) {
@@ -113,8 +122,12 @@ public final class DumHttpDSpaceRest implements DumDSpaceRest {
                         length.getAsLong(), extractor.maxBytes());
                 return Optional.empty();
             }
-            DumTextExtractor.Extraction extraction = extractor.extract(body);
-            return extraction.hasText() ? Optional.of(extraction.text().strip()) : Optional.empty();
+            Metadata metadata = new Metadata();
+            DumTextExtractor.Extraction extraction = extractor.extract(body, metadata,
+                    DumFullText.parseSetup(ocr));
+            return extraction.hasText()
+                    ? Optional.of(new DumFullText(extraction.text().strip(), DumFullText.ocrPages(metadata)))
+                    : Optional.empty();
         }
     }
 

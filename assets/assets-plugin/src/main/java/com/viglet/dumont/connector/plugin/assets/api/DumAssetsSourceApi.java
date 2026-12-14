@@ -11,7 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportException;
 import com.viglet.dumont.connector.commons.exchange.DumSourceImportMode;
 import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;

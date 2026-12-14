@@ -19,6 +19,8 @@ package com.viglet.dumont.connector.commons.spi.structured.oaipmh;
 import java.io.IOException;
 import java.util.Optional;
 
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
+
 /**
  * The seam a {@link DumOaiPmhSource} reads a record's full text through (roadmap
  * <strong>D315</strong>): a document URL the record names, on the repository's own host, in; its
@@ -40,4 +42,15 @@ public interface DumOaiPmhFullTextFetcher {
      * @throws IOException on a transport failure or an error status
      */
     Optional<String> text(String url, String host) throws IOException;
+
+    /**
+     * The text of the PDF at {@code url}, read with a source's OCR settings (roadmap
+     * <strong>D384</strong>), and how many pages needed OCR.
+     *
+     * @param ocr the source's OCR settings, or {@code null} for OCR off. A fetcher that cannot OCR
+     *            reads the text as {@link #text(String, String)} does and reports no OCR'd page.
+     */
+    default Optional<DumFullText> read(String url, String host, DumOcrSettings ocr) throws IOException {
+        return text(url, host).map(DumFullText::of);
+    }
 }

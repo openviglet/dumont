@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.plugin.assets.persistence.model.DumAssetsSource;
 
 /** The OCR settings an assets source's run parses its files with (roadmap D357). */

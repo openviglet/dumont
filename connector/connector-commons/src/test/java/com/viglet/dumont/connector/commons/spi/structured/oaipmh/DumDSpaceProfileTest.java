@@ -33,6 +33,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 
 /** The DSpace profile of an OAI-PMH source (roadmap D314), over canned dim XML and REST JSON. */
 class DumDSpaceProfileTest {
@@ -125,6 +126,42 @@ class DumDSpaceProfileTest {
         assertEquals("Resumo da tese.\n\nTexto do PDF.", r.values().get("text"));
         assertTrue(r.provenance().get("text").selector().contains("fulltext:ORIGINAL:"));
         assertEquals(List.of(REST + "/core/bitstreams/pdf1/content"), rest.textCalls, "only a PDF is read");
+    }
+
+    @Test
+    void aScannedPdfIsReadWithTheSourcesOcrSettingsAndTheRunCountsItsPages() {
+        rest.publicItem("123456789/7", "u7", scannedOnly());
+        rest.text.put(REST + "/core/bitstreams/pdf1/content", Optional.of("Carta datilografada de 1957."));
+        rest.ocrPages.put(REST + "/core/bitstreams/pdf1/content", 2);
+        DumOcrSettings ocr = new DumOcrSettings(null, "por+eng", null, null, null);
+
+        DumOaiPmhSource source = harvest(listRecords(record()), true, null, ocr);
+        DumStructuredRecord r = source.extract(ID).orElseThrow();
+
+        assertEquals("Resumo da tese.\n\nCarta datilografada de 1957.", r.values().get("text"));
+        assertEquals(List.of(ocr), rest.ocrSeen, "the source's settings reach the reader");
+        assertTrue(source.runNotes().contains("OCR ran on 2 page(s) in 1 item(s)"), source.runNotes().toString());
+    }
+
+    @Test
+    void withOcrOffAScannedItemIsCountedAsGivingNoText() {
+        rest.publicItem("123456789/7", "u7", scannedOnly());
+
+        DumOaiPmhSource source = harvest(true, null);
+        source.extract(ID).orElseThrow();
+
+        assertEquals(java.util.Collections.singletonList(null), rest.ocrSeen, "OCR is off by default");
+        assertTrue(source.runNotes().contains(
+                "1 item(s) named a document but gave no text; OCR is off, so a scanned one reads as empty"),
+                source.runNotes().toString());
+    }
+
+    private static String scannedOnly() {
+        return """
+                {"_embedded":{"bundles":[
+                  {"name":"ORIGINAL","uuid":"b1","_embedded":{"bitstreams":{"_embedded":{"bitstreams":[
+                    {"uuid":"pdf1","name":"carta.pdf"}]}}}}]}}
+                """;
     }
 
     @Test
@@ -479,8 +516,13 @@ class DumDSpaceProfileTest {
     }
 
     private DumOaiPmhSource harvest(String page, boolean fullText, String siteKey) {
+        return harvest(page, fullText, siteKey, null);
+    }
+
+    private DumOaiPmhSource harvest(String page, boolean fullText, String siteKey, DumOcrSettings ocr) {
         DumOaiPmhSource source = DumOaiPmhSource.builder(OAI, recording(page)).sourceName("repo")
-                .dspace(DumDSpaceProfile.builder(REST, rest).fullText(fullText).siteKey(siteKey).build())
+                .dspace(DumDSpaceProfile.builder(REST, rest).fullText(fullText).ocr(ocr).siteKey(siteKey)
+                        .build())
                 .build();
         source.discover();
         return source;
@@ -562,6 +604,8 @@ class DumDSpaceProfileTest {
         final List<String> urls = new ArrayList<>();
         final List<String> hosts = new ArrayList<>();
         final List<String> textCalls = new ArrayList<>();
+        final Map<String, Integer> ocrPages = new HashMap<>();
+        final List<DumOcrSettings> ocrSeen = new ArrayList<>();
 
         FakeRest() {
             json.put(REST + "/core/communities?page=0&size=100", """
@@ -609,6 +653,12 @@ class DumDSpaceProfileTest {
                 throw new IOException(failing.get(url));
             }
             return text.getOrDefault(url, Optional.empty());
+        }
+
+        @Override
+        public Optional<DumFullText> read(String url, String host, DumOcrSettings ocr) throws IOException {
+            ocrSeen.add(ocr);
+            return text(url, host).map(t -> new DumFullText(t, ocrPages.getOrDefault(url, 0)));
         }
     }
 }

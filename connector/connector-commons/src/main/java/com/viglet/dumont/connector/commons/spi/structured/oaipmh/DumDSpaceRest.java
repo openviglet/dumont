@@ -19,6 +19,8 @@ package com.viglet.dumont.connector.commons.spi.structured.oaipmh;
 import java.io.IOException;
 import java.util.Optional;
 
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
+
 /**
  * What the DSpace profile of an OAI-PMH source (roadmap <strong>D314</strong>) reads the
  * repository's REST API with. Both calls stay on {@code host}, a redirect included; a test passes
@@ -47,6 +49,17 @@ public interface DumDSpaceRest {
      *                     a bitstream the public may not read
      */
     Optional<String> text(String url, String host) throws IOException;
+
+    /**
+     * A bitstream's text read with a source's OCR settings (roadmap <strong>D384</strong>), and how
+     * many of its pages needed OCR.
+     *
+     * @param ocr the source's OCR settings, or {@code null} for OCR off. An implementation that
+     *            cannot OCR reads the text as {@link #text(String, String)} does.
+     */
+    default Optional<DumFullText> read(String url, String host, DumOcrSettings ocr) throws IOException {
+        return text(url, host).map(DumFullText::of);
+    }
 
     /** One JSON answer: its status, and its body when there was one. */
     record Response(int status, String body) {

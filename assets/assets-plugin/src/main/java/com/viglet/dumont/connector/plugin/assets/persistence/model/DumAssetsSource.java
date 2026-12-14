@@ -6,7 +6,7 @@ import java.util.Collection;
 import java.util.HashSet;
 
 import com.viglet.core.jpa.VigletAssignableUuidGenerator;
-import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import jakarta.persistence.*;
 import lombok.*;
 

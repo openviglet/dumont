@@ -185,6 +185,31 @@ public class DumCatalogSource implements Serializable {
     private String siteKey;
 
     /**
+     * OCR for the PDFs full text is read from (roadmap <strong>D384</strong>), page by page: a page
+     * with a text layer is read from it and only a scanned one is OCR'd. Off unless {@code true},
+     * since OCR costs a render and a Tesseract run per scanned page; the settings below are the
+     * assets sources' own (D357), and one left null keeps its default.
+     */
+    @Column(name = "ocr_enabled")
+    private Boolean ocrEnabled;
+
+    /** Tesseract language codes joined by {@code +}, such as {@code por+eng}; null means {@code eng}. */
+    @Column(name = "ocr_language")
+    private String ocrLanguage;
+
+    @Column(name = "ocr_dpi")
+    private Integer ocrDpi;
+
+    @Column(name = "ocr_min_chars_per_page")
+    private Integer ocrMinCharsPerPage;
+
+    @Column(name = "ocr_max_unmapped_chars_per_page")
+    private Float ocrMaxUnmappedCharsPerPage;
+
+    @Column(name = "ocr_inline_images")
+    private Boolean ocrInlineImages;
+
+    /**
      * The {@code responseDate} of the last complete OAI-PMH harvest, the next run's {@code from}.
      * Written by the harvest, never by the API or an import.
      */

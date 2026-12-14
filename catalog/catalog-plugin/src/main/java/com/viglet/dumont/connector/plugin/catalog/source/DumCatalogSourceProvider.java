@@ -42,6 +42,7 @@ import com.viglet.dumont.connector.commons.spi.structured.recipe.DumRecipeLibrar
 import com.viglet.dumont.connector.commons.spi.structured.recipe.DumRecipeParameters;
 import com.viglet.dumont.connector.commons.spi.structured.recipe.DumRecipeRef;
 import com.viglet.dumont.connector.commons.spi.structured.strategy.DumHtmlFetcher;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.plugin.catalog.DumCatalogPlugin;
 import com.viglet.dumont.connector.plugin.catalog.DumCatalogSchema;
 import com.viglet.dumont.connector.plugin.catalog.fetch.DumCatalogFetcher;
@@ -219,11 +220,13 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
     public DumOaiPmhSource oaiPmhSource(DumCatalogSource source) {
         boolean fullText = oaiPmhFullText(source);
         boolean dspace = isDSpace(source);
+        DumOcrSettings ocr = ocrSettings(source);
         return DumOaiPmhSource.builder(source.getOaiPmhBaseUrl(), oaiPmhFetcher)
                 .metadataPrefix(source.getOaiPmhMetadataPrefix())
                 .set(source.getOaiPmhSet())
                 .fullText(fullText && !dspace ? oaiPmhFullTextFetcher : null)
-                .dspace(dspace ? dspaceProfile(source, dspaceRest, fullText) : null)
+                .ocr(ocr)
+                .dspace(dspace ? dspaceProfile(source, dspaceRest, fullText).ocr(ocr).build() : null)
                 .labels(oaiPmhLabels(source))
                 .sourceName(source.getName())
                 .providerName(DumCatalogPlugin.PROVIDER_NAME)
@@ -256,7 +259,7 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
         DumDSpaceProfile.Listing.of(source.getDspaceListing());
         DumOaiPmhSource.builder(source.getOaiPmhBaseUrl(), url -> "")
                 .sourceName(notBlank(source.getName()) ? source.getName() : "unnamed")
-                .dspace(isDSpace(source) ? dspaceProfile(source, VALIDATION_ONLY, false) : null)
+                .dspace(isDSpace(source) ? dspaceProfile(source, VALIDATION_ONLY, false).build() : null)
                 .labels(oaiPmhLabels(source))
                 .build();
     }
@@ -312,10 +315,36 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
         }
     };
 
-    private static DumDSpaceProfile dspaceProfile(DumCatalogSource source, DumDSpaceRest rest, boolean fullText) {
+    private static DumDSpaceProfile.Builder dspaceProfile(DumCatalogSource source, DumDSpaceRest rest,
+            boolean fullText) {
         return DumDSpaceProfile.builder(source.getDspaceRestUrl(), rest).fullText(fullText)
                 .siteKey(source.getSiteKey())
-                .listing(DumDSpaceProfile.Listing.of(source.getDspaceListing())).build();
+                .listing(DumDSpaceProfile.Listing.of(source.getDspaceListing()));
+    }
+
+    /**
+     * The OCR a source's full text is read with (roadmap D384): {@code null} unless the source turned
+     * it on, which keeps OCR off. Its settings are checked on save; one that still fails here, from a
+     * database edited by hand, falls back to the defaults rather than failing every PDF of the run.
+     */
+    public static DumOcrSettings ocrSettings(DumCatalogSource source) {
+        if (!Boolean.TRUE.equals(source.getOcrEnabled())) {
+            return null;
+        }
+        DumOcrSettings settings = typedOcrSettings(source);
+        try {
+            return settings.validate();
+        } catch (IllegalArgumentException e) {
+            log.warn("Source '{}' has invalid OCR settings ({}); OCR runs with the defaults", source.getName(),
+                    e.getMessage());
+            return DumOcrSettings.DEFAULTS;
+        }
+    }
+
+    /** The OCR settings a source holds, normalized, whether or not OCR is on. */
+    public static DumOcrSettings typedOcrSettings(DumCatalogSource source) {
+        return new DumOcrSettings(source.getOcrInlineImages(), source.getOcrLanguage(), source.getOcrDpi(),
+                source.getOcrMinCharsPerPage(), source.getOcrMaxUnmappedCharsPerPage()).normalized();
     }
 
     /** Whether this source reads its OAI-PMH repository as DSpace (D314). */

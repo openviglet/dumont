@@ -7,7 +7,7 @@
  * http://www.apache.org/licenses/LICENSE-2.0
  */
 
-package com.viglet.dumont.connector.assets.commons;
+package com.viglet.dumont.connector.commons.text;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.ocr.TesseractOCRConfig;
 import org.apache.tika.parser.pdf.OcrConfig;
+import org.apache.tika.parser.pages.TextPolicy;
 import org.apache.tika.parser.pdf.PDFParserConfig;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +28,7 @@ class DumOcrSettingsTest {
 
     private static ParseContext parsedWith(DumOcrSettings settings) {
         ParseContext context = new ParseContext();
-        DumFileUtils.configure(context);
+        DumOcrSettings.configureDefaults(context);
         settings.applyTo(context);
         return context;
     }
@@ -35,12 +36,12 @@ class DumOcrSettingsTest {
     @Test
     void aSourceThatSetsNothingParsesExactlyAsTheDefaults() {
         ParseContext defaults = new ParseContext();
-        DumFileUtils.configure(defaults);
+        DumOcrSettings.configureDefaults(defaults);
         PDFParserConfig expected = defaults.get(PDFParserConfig.class);
         TesseractOCRConfig expectedTesseract = defaults.get(TesseractOCRConfig.class);
 
         ParseContext context = new ParseContext();
-        DumFileUtils.configure(context);
+        DumOcrSettings.configureDefaults(context);
         PDFParserConfig before = context.get(PDFParserConfig.class);
         TesseractOCRConfig tesseractBefore = context.get(TesseractOCRConfig.class);
         DumOcrSettings.DEFAULTS.applyTo(context);
@@ -97,5 +98,24 @@ class DumOcrSettingsTest {
         DumOcrSettings settings = new DumOcrSettings(false, "  ", null, null, null).normalized();
         assertNull(settings.language());
         assertTrue(settings.isDefault());
+    }
+
+    @Test
+    void disabledOcrNeverRunsTesseract() {
+        ParseContext context = new ParseContext();
+        DumOcrSettings.disable(context);
+
+        assertTrue(context.get(TesseractOCRConfig.class).isSkipOcr());
+        assertEquals(TextPolicy.EXTRACT, context.get(PDFParserConfig.class).getPages().getText());
+        assertFalse(context.get(PDFParserConfig.class).isExtractInlineImages());
+    }
+
+    @Test
+    void configureLaysTheSettingsOverTheDefaults() {
+        ParseContext context = new ParseContext();
+        new DumOcrSettings(null, "por", null, null, null).configure(context);
+
+        assertEquals("por", context.get(TesseractOCRConfig.class).getLanguage());
+        assertEquals(TextPolicy.AUTO, context.get(PDFParserConfig.class).getPages().getText());
     }
 }

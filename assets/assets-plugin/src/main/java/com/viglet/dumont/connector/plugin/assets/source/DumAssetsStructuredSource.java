@@ -40,7 +40,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import com.viglet.dumont.connector.assets.commons.DumFileUtils;
-import com.viglet.dumont.connector.assets.commons.DumOcrSettings;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.assets.commons.DumTikaFileAttributes;
 import com.viglet.dumont.connector.commons.spi.structured.DumEmbeddingRole;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredField;

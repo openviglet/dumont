@@ -44,6 +44,7 @@ import com.viglet.dumont.connector.commons.spi.structured.jsonapi.DumInMemoryJso
 import com.viglet.dumont.connector.commons.spi.structured.oaipmh.DumDSpaceRest;
 import com.viglet.dumont.connector.commons.spi.structured.oaipmh.DumOaiPmhSource;
 import com.viglet.dumont.connector.commons.spi.structured.recipe.DumRecipeLibrary;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.commons.spi.structured.strategy.DumHtmlFetcher;
 import com.viglet.dumont.connector.plugin.catalog.export.DumCatalogExchangeProcess;
 import com.viglet.dumont.connector.plugin.catalog.persistence.model.DumCatalogSource;
@@ -199,6 +200,47 @@ class DumCatalogOaiPmhTest {
         assertThat(exported.getString("oaiPmhSet")).isEqualTo("theses");
         assertThat(exported.getBoolean("oaiPmhFullText")).isTrue();
         assertThat(exported.toString()).doesNotContain("2026-11-01");
+    }
+
+    @Test
+    void ocrSettingsRoundTripThroughExportAndImport() {
+        DumCatalogSource source = repo();
+        source.setOcrEnabled(true);
+        source.setOcrLanguage("por");
+        source.setOcrDpi(200);
+        DumCatalogSourceRepository repository = mock(DumCatalogSourceRepository.class);
+        when(repository.findAll()).thenReturn(List.of(source));
+        String exported = new DumCatalogExchangeProcess(repository).exportJson();
+        assertThat(new JSONArray(exported).getJSONObject(0).getBoolean("ocrEnabled")).isTrue();
+
+        DumCatalogSourceRepository target = mock(DumCatalogSourceRepository.class);
+        when(target.findByName("repo")).thenReturn(Optional.empty());
+        new DumCatalogExchangeProcess(target).importFromString(exported);
+
+        ArgumentCaptor<DumCatalogSource> saved = ArgumentCaptor.forClass(DumCatalogSource.class);
+        verify(target).save(saved.capture());
+        assertThat(saved.getValue().getOcrEnabled()).isTrue();
+        assertThat(saved.getValue().getOcrLanguage()).isEqualTo("por");
+        assertThat(saved.getValue().getOcrDpi()).isEqualTo(200);
+    }
+
+    @Test
+    void ocrIsOffUnlessTheSourceTurnsItOn() {
+        DumCatalogSource source = repo();
+        source.setOcrLanguage("por");
+        assertThat(DumCatalogSourceProvider.ocrSettings(source)).as("settings alone do not turn it on").isNull();
+        assertThat(new JSONArray(exportOf(source)).getJSONObject(0).has("ocrEnabled")).isFalse();
+
+        source.setOcrEnabled(true);
+        source.setOcrDpi(-5);
+        assertThat(DumCatalogSourceProvider.ocrSettings(source)).as("a bad stored value falls back")
+                .isEqualTo(DumOcrSettings.DEFAULTS);
+    }
+
+    private static String exportOf(DumCatalogSource source) {
+        DumCatalogSourceRepository repository = mock(DumCatalogSourceRepository.class);
+        when(repository.findAll()).thenReturn(List.of(source));
+        return new DumCatalogExchangeProcess(repository).exportJson();
     }
 
     @Test

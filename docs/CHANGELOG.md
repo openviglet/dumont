@@ -872,3 +872,4 @@
 - **D383** — The published image installs Tesseract with eng and por data, its smoke test requires OCR before a push, and startup logs whether OCR runs and in which languages.
 - **D385** — A run or start that throws, an Error included, releases its source and writes a partial run record whose warning names the error, so the next indexAll is accepted.
 - **D386** — Tika's parsers and OOXML schemas live in connector-commons and the JDBC drivers in db-plugin, and an image probe run before every push reads a DOCX and scanned PDF and loads each driver.
+- **D384 (API, export and run notes)** — OAI-PMH and DSpace sources OCR scanned PDFs with per-source settings through the API and export, and run notes count OCR'd pages and empty items.

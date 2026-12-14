@@ -185,6 +185,23 @@ With **Full text from PDFs** on, the connector looks at each record's `dc:identi
 
 Full text costs a request per address tried, so a large repository takes longer to harvest. It is off by default.
 
+#### Scanned PDFs (OCR)
+
+A scanned thesis is a PDF of page images with no text layer, so full text alone reads it as empty. A source can OCR those pages: OCR is off by default, and is set through the API or an import file for now (the console form has no OCR card yet). OCR needs Tesseract on the machine that runs the connector, which the Docker image ships (see [OCR on PDF pages](/docs/connectors/filesystem/#ocr-on-pdf-pages)). It applies to both the generic full text and the DSpace profile's `ORIGINAL` PDFs; the text DSpace already extracted into its `TEXT` bundle is read as is.
+
+| Field | Default | What it does |
+|-------|---------|--------------|
+| `ocrEnabled` | `false` | OCR the pages of a fetched PDF that have no readable text layer. Off, a scanned PDF adds no text. |
+| `ocrLanguage` | `eng` | Tesseract language codes joined by `+`, e.g. `por+eng`. |
+| `ocrDpi` | chosen by Tika | The resolution a page is rendered at before OCR, from 72 to 1200. |
+| `ocrMinCharsPerPage` | 10 | A page with fewer text-layer characters than this is OCR'd. |
+| `ocrMaxUnmappedCharsPerPage` | 10 | A page with more characters that do not map to Unicode than this is OCR'd. |
+| `ocrInlineImages` | `false` | Also OCR every image placed inside a page. |
+
+These are the same settings an assets source has, with the same limits: a value out of range is refused with a 400 when the source is saved. Turning OCR on or off, or changing a setting while it is on, clears the source's watermark, so the next run reads every item again rather than only the ones changed since the last harvest. The settings travel with the source's export and import.
+
+A run that OCR'd any page notes it in its run record, for example `OCR ran on 40 page(s) in 3 item(s)`. Under the DSpace profile, a run also counts the items that named a file but gave no text, and with OCR off it adds that a scanned one reads as empty, which is the sign that the repository holds scans.
+
 ### DSpace
 
 Most Brazilian university repositories run DSpace. Its `oai_dc` output merges authors with advisors and drops the community and collection, so a DSpace repository is better read with the **DSpace profile**: the same harvest, in DSpace's own `dim` format, with each item completed from the DSpace REST API. Turn on **DSpace profile** in the OAI-PMH card and fill **DSpace REST API URL**. That is the REST base on the repository's host, usually ending in `/server/api`. The connector never guesses it, because an install can serve it under any path, such as `/repository/api`. Through the API or an import file, the same settings are `oaiPmhProfile: "dspace"`, `dspaceRestUrl` and `siteKey`.

@@ -39,14 +39,12 @@ import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.metadata.DublinCore;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.parser.ParseContext;
-import org.apache.tika.parser.ocr.TesseractOCRConfig;
-import org.apache.tika.parser.pdf.OcrConfig;
-import org.apache.tika.parser.pdf.PDFParserConfig;
 import org.springframework.web.multipart.MultipartFile;
 import org.xml.sax.ContentHandler;
 import com.viglet.dumont.commons.file.DumFileAttributes;
 import com.viglet.dumont.commons.file.DumFileSize;
 import com.viglet.dumont.commons.utils.DumCommonsUtils;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.commons.text.DumTextExtractor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -206,13 +204,7 @@ public class DumFileUtils {
      * document are no longer OCR'd one by one; a scanned page still is, as a whole page.
      */
     static void configure(ParseContext parseContext) {
-        PDFParserConfig pdfConfig = new PDFParserConfig();
-        pdfConfig.setExtractInlineImages(false);
-        OcrConfig ocr = new OcrConfig();
-        ocr.setStrategy(OcrConfig.Strategy.AUTO);
-        pdfConfig.setOcr(ocr);
-        parseContext.set(TesseractOCRConfig.class, new TesseractOCRConfig());
-        parseContext.set(PDFParserConfig.class, pdfConfig);
+        DumOcrSettings.configureDefaults(parseContext);
     }
 
     /** One extraction call, given the metadata to fill and the per-call parse context setup. */

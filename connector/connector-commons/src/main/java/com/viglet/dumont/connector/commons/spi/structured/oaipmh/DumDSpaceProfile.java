@@ -43,6 +43,7 @@ import com.viglet.dumont.connector.commons.spi.structured.DumStructuredField;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSchema;
 import com.viglet.dumont.connector.commons.spi.structured.provenance.DumFieldProvenance;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.turing.commons.se.field.TurSEFieldType;
 
 import lombok.extern.slf4j.Slf4j;
@@ -166,6 +167,8 @@ public final class DumDSpaceProfile {
     private final String restHost;
     private final DumDSpaceRest rest;
     private final boolean fullText;
+    private final DumOcrSettings ocr;
+    private final DumFullTextTally tally;
     private final String siteKey;
     private final Listing listing;
 
@@ -179,6 +182,8 @@ public final class DumDSpaceProfile {
         this.restHost = URI.create(builder.restUrl).getHost();
         this.rest = builder.rest;
         this.fullText = builder.fullText;
+        this.ocr = builder.ocr;
+        this.tally = new DumFullTextTally(builder.ocr != null);
         this.siteKey = builder.siteKey;
         this.listing = builder.listing;
     }
@@ -488,9 +493,12 @@ public final class DumDSpaceProfile {
 
     /** What went wrong in REST that a run should say: names it could not read. */
     List<String> notes() {
+        List<String> all;
         synchronized (notes) {
-            return List.copyOf(notes);
+            all = new ArrayList<>(notes);
         }
+        all.addAll(tally.notes());
+        return List.copyOf(all);
     }
 
     /** One item's outcome: the record to index, or the item is gone and must not be. */
@@ -583,13 +591,18 @@ public final class DumDSpaceProfile {
                 .forEach(bs -> candidates.add(new FullTextCandidate("ORIGINAL", contentUrl(bs)))));
         for (FullTextCandidate candidate : candidates) {
             try {
-                Optional<String> text = rest.text(candidate.url(), restHost).filter(t -> !t.isBlank());
+                Optional<DumFullText> text = rest.read(candidate.url(), restHost, ocr)
+                        .filter(t -> !t.text().isBlank());
                 if (text.isPresent()) {
-                    return Optional.of(new FullText(candidate.bundle(), candidate.url(), text.get()));
+                    tally.read(text.get());
+                    return Optional.of(new FullText(candidate.bundle(), candidate.url(), text.get().text()));
                 }
             } catch (IOException | RuntimeException e) {
                 log.info("DSpace item '{}' gave no text from {}: {}", contentId, candidate.url(), e.getMessage());
             }
+        }
+        if (!candidates.isEmpty()) {
+            tally.empty();
         }
         return Optional.empty();
     }
@@ -856,6 +869,7 @@ public final class DumDSpaceProfile {
         private final String restUrl;
         private final DumDSpaceRest rest;
         private boolean fullText = true;
+        private DumOcrSettings ocr;
         private String siteKey;
         private Listing listing = Listing.AUTO;
 
@@ -878,6 +892,15 @@ public final class DumDSpaceProfile {
          */
         public Builder fullText(boolean fullText) {
             this.fullText = fullText;
+            return this;
+        }
+
+        /**
+         * OCR for the PDFs full text is read from (D384): {@code null}, the default, is OCR off, so a
+         * scanned PDF reads as empty; settings turn it on, page by page, with those settings.
+         */
+        public Builder ocr(DumOcrSettings ocr) {
+            this.ocr = ocr;
             return this;
         }
 

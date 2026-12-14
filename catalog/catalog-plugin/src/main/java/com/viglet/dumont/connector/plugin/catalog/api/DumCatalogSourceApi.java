@@ -42,6 +42,7 @@ import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter;
 import com.viglet.dumont.connector.commons.plugin.DumConnectorRunStarter.RunStart;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityCriteria;
 import com.viglet.dumont.connector.commons.spi.structured.parity.DumParityReport;
+import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.plugin.catalog.DumCatalogIndexer;
 import com.viglet.dumont.connector.plugin.catalog.export.DumCatalogExchangeProcess;
 import com.viglet.dumont.connector.plugin.catalog.api.dto.DumCatalogSourceRequest;
@@ -153,7 +154,23 @@ public class DumCatalogSourceApi {
         existing.setDspaceRestUrl(catalogSource.getDspaceRestUrl());
         existing.setDspaceListing(DumCatalogSourceProvider.blankToNull(catalogSource.getDspaceListing()));
         existing.setSiteKey(catalogSource.getSiteKey());
+        // OCR of the full text's PDFs (D384): a change to it changes what the records' text says, so
+        // it restarts the harvest as turning full text on or off does.
+        DumOcrSettings ocrBefore = DumCatalogSourceProvider.ocrSettings(existing);
+        DumOcrSettings ocr = new DumOcrSettings(catalogSource.getOcrInlineImages(), catalogSource.getOcrLanguage(),
+                catalogSource.getOcrDpi(), catalogSource.getOcrMinCharsPerPage(),
+                catalogSource.getOcrMaxUnmappedCharsPerPage()).normalized();
+        existing.setOcrEnabled(Boolean.TRUE.equals(catalogSource.getOcrEnabled()));
+        existing.setOcrInlineImages(ocr.inlineImages());
+        existing.setOcrLanguage(ocr.language());
+        existing.setOcrDpi(ocr.dpi());
+        existing.setOcrMinCharsPerPage(ocr.minCharsPerPage());
+        existing.setOcrMaxUnmappedCharsPerPage(ocr.maxUnmappedCharsPerPage());
         try {
+            ocr.validate();
+            if (!Objects.equals(ocrBefore, DumCatalogSourceProvider.ocrSettings(existing))) {
+                existing.setOaiPmhWatermark(null);
+            }
             DumCatalogSourceProvider.validateJsonApi(existing);
             DumCatalogSourceProvider.validateOaiPmh(existing);
         } catch (IllegalArgumentException e) {

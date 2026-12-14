@@ -138,6 +138,14 @@ class DumHttpOaiPmhFullTextFetcherTest {
     }
 
     @Test
+    void aBornDigitalPdfReadsWithNoOcrdPage() throws IOException {
+        DumFullText read = fetcher().read(url("/bitstream/paper.pdf"), HOST, null).orElseThrow();
+
+        assertEquals(fetcher().text(url("/bitstream/paper.pdf"), HOST).orElseThrow(), read.text());
+        assertEquals(0, read.ocrPages());
+    }
+
+    @Test
     void anErrorStatusFailsTheFetch() {
         IOException e = assertThrows(IOException.class, () -> fetcher().text(url("/missing.pdf"), HOST));
         assertTrue(e.getMessage().contains("HTTP 404"), e.getMessage());

@@ -153,30 +153,24 @@ a warning before anything is overwritten or removed.
 ### LXII.2 OCR on repository sources (D384)
 
 **Where it happened.** An education site harvests its DSpace repository through Dumont
-(Track U). Two of five items in one community have no TEXT bundle: they are scans of
-paper, so only OCR of the original bitstream brings their words to search.
+(Track U). Some items have no TEXT bundle: they are scans of paper, so only OCR of the
+original bitstream brings their words to search.
 
-**What happens.** The repository path reads a record's PDF through
-`DumHttpOaiPmhFullTextFetcher` and a DSpace bitstream through `DumHttpDSpaceRest`
-(D315), both with a plain `DumTextExtractor` and no OCR configuration; only the assets
-plugin adds OCR (`DumOcrSettings`, D357). A scanned item is indexed with metadata and no
-body, and the run record says nothing about it.
+**What landed.** Catalog sources carry the assets OCR settings (`ocrEnabled` and five
+more), off by default, through the API and export. `DumOcrSettings` lives in
+connector-commons; both repository fetchers read with the source's settings or with OCR
+disabled, and the run notes count OCR'd pages and, under DSpace, items that gave no
+text.
 
-**What the product should do.**
-- Give repository sources the OCR settings the assets sources have, off by default, with
-  `DumOcrSettings` moved beside `DumTextExtractor` in connector-commons, which gets
-  `tika-parser-ocr-module` from D386. Each fetcher is one bean, so a
-  source's settings ride the per-call `ParseContext`.
-- Read the bitstream with the per-page AUTO strategy, so a page with a text layer is never
-  OCR'd, and keep the page number of OCR'd text for citations.
-- Put the "OCR ran on N page(s)" note in the run record, plus a count of items whose text
-  came back empty.
+**What is left.**
+- The console has no OCR card on the catalog source form
+  (`integration.catalog.source.form.tsx`): the six fields, with the assets card's labels
+  and the `forms.catalogSource.*` keys in en and pt. Until then OCR is set by API or import.
+- OCR'd text keeps no page number. Tika's per-page output would let the text carry page
+  marks a citation can point at; decide how they reach the indexed document.
 
-**Depends on** D386, for the OCR module in connector-commons; the image already ships
-Tesseract (D383). **Workaround:** none; the consumer's FI167 waits on this line.
-
-**Done when** a DSpace source with OCR on, fed a scanned PDF with no TEXT bundle,
-indexes the item with its OCR'd text and the run record counts the pages.
+**Done when** a source turns OCR on from the console, and a search hit on OCR'd text can
+name its page.
 
 ## LXIII Track X: Source configuration moves between instances
 

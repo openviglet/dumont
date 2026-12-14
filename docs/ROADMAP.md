@@ -129,7 +129,14 @@ This track has no remaining pending tasks.
 
 ## Track Y — OCR wherever a connector reads a file
 
-- 📋 **D384** (deps: D386 ✅) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — A repository's scanned papers carry metadata only, so their words never reach search or the assistant's answers. → §LXII.2
+- ⏳ **D384** (deps: D386 ✅) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — The catalog source form has no OCR card yet, and OCR'd text keeps no page numbers for citations. → §LXII.2
+
+## Done when — D384
+
+- **The catalog form turns OCR on and sets its settings** A form test saves a source
+  with OCR on and a language, and the request carries ocrEnabled and ocrLanguage.
+- **OCR'd text keeps the page it came from** A test fed a two-page scanned PDF finds
+  each page's words tied to its page number in the indexed document.
 
 ## Non-goals (do NOT add as tasks)
 
