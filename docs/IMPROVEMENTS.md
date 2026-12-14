@@ -191,15 +191,16 @@ body, and the run record says nothing about it.
 
 **What the product should do.**
 - Give repository sources the OCR settings the assets sources have, off by default, with
-  `DumOcrSettings` moved beside `DumTextExtractor` in connector-commons, which then needs
-  `tika-parser-ocr-module` (it has only PDF and text). Each fetcher is one bean, so a
+  `DumOcrSettings` moved beside `DumTextExtractor` in connector-commons, which gets
+  `tika-parser-ocr-module` from D386. Each fetcher is one bean, so a
   source's settings ride the per-call `ParseContext`.
 - Read the bitstream with the per-page AUTO strategy, so a page with a text layer is never
   OCR'd, and keep the page number of OCR'd text for citations.
 - Put the "OCR ran on N page(s)" note in the run record, plus a count of items whose text
   came back empty.
 
-**Depends on** D383. **Workaround:** none; the consumer's FI167 waits on this line.
+**Depends on** D386, for the OCR module in connector-commons; the image already ships
+Tesseract (D383). **Workaround:** none; the consumer's FI167 waits on this line.
 
 **Done when** a DSpace source with OCR on, fed a scanned PDF with no TEXT bundle,
 indexes the item with its OCR'd text and the run record counts the pages.
@@ -210,47 +211,52 @@ indexes the item with its OCR'd text and the run record counts the pages.
 `NoClassDefFoundError`, which `SimpleAsyncUncaughtExceptionHandler` logged and dropped.
 
 **What happens.** `GET /api/v2/connector/run/{source}` keeps answering `state: running`
-with the run's `startedAt` and `lastRun: null` minutes later. The run never finishes, so
-no run record is written, and the next `indexAll` for that source is refused with 409
-while the source is held. Only a restart releases it.
-`DumConnectorRunService.startIndexAllInBackground` catches `RuntimeException` alone, so
-an `Error` skips `finishProcessing(source)`.
+with the run's `startedAt` and `lastRun: null` minutes later. No run record is written,
+and the next `indexAll` for that source is refused with 409 until a restart.
+`DumConnectorRunService` catches `RuntimeException` alone, in the background runnable of
+`startIndexAllInBackground` and in `begin`, which the synchronous `start` uses, so an
+`Error` skips `finishProcessing(source)` on both paths.
 
 **What the product should do.**
-- Release the source's hold in a `finally` around `plugin.indexAll(source)`, whatever it
-  throws, `Error` included.
-- Write a failed run record carrying the throwable's class and message, so the run endpoint
-  answers `idle` with a `lastRun` whose warning names what went wrong.
+- Catch `RuntimeException | Error` on both paths and release the hold there, on failure
+  only. A run that ends well is released by `finishIndexing`; an unconditional `finally`
+  would release it twice, or early for a plugin that hands the work to another thread.
+- Write a failed run record with the throwable's class and message through
+  `recordRunOutcome(source, provider, ...)` and `completeIndexingStats`, so the run
+  endpoint answers `idle` with a `lastRun` whose warning names what went wrong.
 
-**Workaround.** None needed by the consumer; met while proving D383.
+**Tests.** A background run and a synchronous `start` that each throw
+`NoClassDefFoundError`.
 
-**Done when** a runnable that throws `NoClassDefFoundError` leaves the source idle, with
-a failed run record naming the error, and the next `indexAll` is accepted.
+**Done when** both leave the source idle, with a failed run record naming the error, and
+the next `indexAll` is accepted.
 
-### LXII.3 A plugin's parsers in the image (D386)
+### LXII.3 A plugin's own jars in the image (D386)
 
 **Where it happened.** Proving D383 in the published image (the hung run that followed
-is D385): an assets source with `contentField: "text"` and `ocrLanguage: "por+eng"` over
-one scanned PDF. The run died at once with `NoClassDefFoundError:
-org/apache/tika/parser/ocr/TesseractOCRConfig`, thrown from `DumFileUtils` inside
-`DumConnectorRunLauncher.launch`.
+is D385): an assets source with `contentField: "text"` over one scanned PDF died at once
+with `NoClassDefFoundError: org/apache/tika/parser/ocr/TesseractOCRConfig`, thrown from
+`DumFileUtils`.
 
-**Why.** `assets-commons` declares `tika-parser-ocr-module`,
-`tika-parser-microsoft-module` and `tika-parser-text-module`, but `assets-plugin`'s
-shade keeps only `com.viglet.dumont:assets-commons:*`. The app jar carries `tika-core`
-and the PDF module (from `connector-commons`) and nothing else, so
-`/app/libs/assets-plugin.jar` (67 KB) reaches the image without the parsers its own code
-calls. The image reads a file's name and metadata, but never its text: no OCR, no Word
-or Excel. Unit tests pass because Maven puts the whole tree on their classpath.
+**Why.** Each `*-plugin` shade keeps only its own `*-commons`; third-party jars must come
+from the app jar, which carries `tika-core`, the PDF module and the libraries the other
+plugins share. Two plugins need more than that:
+- **assets**: `assets-commons` declares the Tika OCR, Microsoft and text modules, none of
+  them in the image: no OCR, no Word or Excel. The db plugin reads files through the same
+  `DumFileUtils`.
+- **db**: `postgresql`, `mariadb-java-client` and `ojdbc8` are declared but not shipped,
+  so `Class.forName` in `DumDbStructuredSource` fails for every database but H2.
+
+Unit tests pass: Maven puts the whole tree on their classpath.
 
 **What the product should do.**
-- Ship each plugin's own runtime dependencies into the image: either widen the shade (Tika
-  modules plus their transitive jars, relocated where they clash with the app's) or copy the
-  plugin's dependency jars into `/app/libs` beside it. Decide once for every plugin (D91).
-- Add an image smoke test: start the built image and parse a DOCX and a scanned PDF through
-  an assets source, so a class missing at runtime fails the build and not a user's run.
-
-**Workaround.** None; the consumer's FI167 waits on this line through D384.
+- Move the Tika parser modules into `connector-commons`, beside `tika-core` and the PDF
+  module the app already ships: one copy for assets, db and repository sources (D384),
+  never a second Tika shaded into a plugin.
+- Shade the JDBC drivers into `db-plugin`.
+- An image smoke test: start the built image, parse a DOCX and a scanned PDF through an
+  assets source, and load each bundled JDBC driver, so a class missing at runtime fails
+  the build and not a user's run.
 
 **Done when** the published image indexes a DOCX's text and a scanned PDF's OCR'd text
-from an assets source.
+from an assets source, and loads the PostgreSQL, MariaDB and Oracle drivers.
