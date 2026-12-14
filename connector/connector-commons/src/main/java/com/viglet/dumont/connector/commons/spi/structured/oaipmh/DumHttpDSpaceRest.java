@@ -123,11 +123,9 @@ public final class DumHttpDSpaceRest implements DumDSpaceRest {
                 return Optional.empty();
             }
             Metadata metadata = new Metadata();
-            DumTextExtractor.Extraction extraction = extractor.extract(body, metadata,
-                    DumFullText.parseSetup(ocr));
-            return extraction.hasText()
-                    ? Optional.of(new DumFullText(extraction.text().strip(), DumFullText.ocrPages(metadata)))
-                    : Optional.empty();
+            // DSpace's extracted text (TEXT bundle) is plain text with no pages; only a PDF has them.
+            return DumFullText.from(extractor.extractPages(body, metadata, DumFullText.parseSetup(ocr)),
+                    !contentType.startsWith("text/plain"));
         }
     }
 

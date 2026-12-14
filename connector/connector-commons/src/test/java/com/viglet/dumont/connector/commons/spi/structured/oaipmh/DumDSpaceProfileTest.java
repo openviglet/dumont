@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredRecord;
 import com.viglet.dumont.connector.commons.text.DumOcrSettings;
+import com.viglet.dumont.connector.commons.text.DumTextExtractor;
 
 /** The DSpace profile of an OAI-PMH source (roadmap D314), over canned dim XML and REST JSON. */
 class DumDSpaceProfileTest {
@@ -154,6 +155,33 @@ class DumDSpaceProfileTest {
         assertTrue(source.runNotes().contains(
                 "1 item(s) named a document but gave no text; OCR is off, so a scanned one reads as empty"),
                 source.runNotes().toString());
+    }
+
+    @Test
+    void withPagesOnThePdfIsReadAheadOfTheTextBundleAndIndexedPageByPage() {
+        rest.publicItem("123456789/7", "u7", bundles());
+        rest.text.put(REST + "/core/bitstreams/txt1/content", Optional.of("Texto do DSpace."));
+        rest.text.put(REST + "/core/bitstreams/pdf1/content", Optional.of("Capítulo um\n\nCapítulo dois"));
+        rest.pages.put(REST + "/core/bitstreams/pdf1/content", List.of(
+                new DumTextExtractor.Page(1, "Capítulo um\n", DumTextExtractor.PageSource.TEXT_LAYER),
+                new DumTextExtractor.Page(2, " ", DumTextExtractor.PageSource.NONE),
+                new DumTextExtractor.Page(3, "Capítulo dois", DumTextExtractor.PageSource.TEXT_LAYER)));
+
+        DumStructuredRecord r = harvest(listRecords(record()), true, null, null, true).extract(ID).orElseThrow();
+
+        assertEquals(List.of(REST + "/core/bitstreams/pdf1/content"), rest.textCalls, "the PDF first");
+        assertEquals(List.of("p. 1: Capítulo um", "p. 3: Capítulo dois"), r.values().get("text_pages"));
+    }
+
+    @Test
+    void withPagesOffTheTextBundleStaysFirstAndNoPageIsIndexed() {
+        rest.publicItem("123456789/7", "u7", bundles());
+        rest.text.put(REST + "/core/bitstreams/txt1/content", Optional.of("Texto do DSpace."));
+
+        DumStructuredRecord r = harvest(true, null).extract(ID).orElseThrow();
+
+        assertEquals(List.of(REST + "/core/bitstreams/txt1/content"), rest.textCalls);
+        assertFalse(r.values().containsKey("text_pages"));
     }
 
     private static String scannedOnly() {
@@ -520,9 +548,14 @@ class DumDSpaceProfileTest {
     }
 
     private DumOaiPmhSource harvest(String page, boolean fullText, String siteKey, DumOcrSettings ocr) {
+        return harvest(page, fullText, siteKey, ocr, false);
+    }
+
+    private DumOaiPmhSource harvest(String page, boolean fullText, String siteKey, DumOcrSettings ocr,
+            boolean pages) {
         DumOaiPmhSource source = DumOaiPmhSource.builder(OAI, recording(page)).sourceName("repo")
                 .dspace(DumDSpaceProfile.builder(REST, rest).fullText(fullText).ocr(ocr).siteKey(siteKey)
-                        .build())
+                        .pages(pages).build())
                 .build();
         source.discover();
         return source;
@@ -606,6 +639,7 @@ class DumDSpaceProfileTest {
         final List<String> textCalls = new ArrayList<>();
         final Map<String, Integer> ocrPages = new HashMap<>();
         final List<DumOcrSettings> ocrSeen = new ArrayList<>();
+        final Map<String, List<DumTextExtractor.Page>> pages = new HashMap<>();
 
         FakeRest() {
             json.put(REST + "/core/communities?page=0&size=100", """
@@ -658,7 +692,8 @@ class DumDSpaceProfileTest {
         @Override
         public Optional<DumFullText> read(String url, String host, DumOcrSettings ocr) throws IOException {
             ocrSeen.add(ocr);
-            return text(url, host).map(t -> new DumFullText(t, ocrPages.getOrDefault(url, 0)));
+            return text(url, host).map(t -> new DumFullText(t, ocrPages.getOrDefault(url, 0),
+                    pages.getOrDefault(url, List.of())));
         }
     }
 }

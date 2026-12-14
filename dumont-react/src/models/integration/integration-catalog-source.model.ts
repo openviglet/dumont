@@ -23,6 +23,8 @@ export type TurIntegrationCatalogSource = {
    * under the DSpace profile, where only `false` turns it off.
    */
   oaiPmhFullText?: boolean;
+  /** Also index the full text page by page, so a hit can name its page (D388); off unless `true`. */
+  oaiPmhFullTextPages?: boolean;
   /** How the repository is read (D314): `generic` Dublin Core (the default) or `dspace`. */
   oaiPmhProfile?: "generic" | "dspace";
   /**

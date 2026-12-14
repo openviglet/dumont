@@ -1110,6 +1110,8 @@
       "siteKeyDesc": "A value stored on every record as site_key, to tell this repository's records apart in a shared index. Blank uses the base URL's host.",
       "dspaceFullText": "Full text",
       "dspaceFullTextDesc": "Add each item's text after the abstract: DSpace's own extracted text (the TEXT bundle) when it has one, else its PDF. Files the public may not read are skipped and the item is indexed without them. On by default; changing it restarts the harvest.",
+      "oaiPmhFullTextPages": "Page by page",
+      "oaiPmhFullTextPagesDesc": "Also index the PDF's text one page per value, starting \"p. N:\", so a highlighted hit names its page. Stores the text twice; under the DSpace profile the PDF is read before DSpace's extracted text. Changing it restarts the harvest.",
       "ocr": "OCR",
       "ocrDesc": "How the PDFs read for full text are OCR'd when a page has no readable text layer, as in a scanned thesis. Needs Tesseract on the connector's machine.",
       "ocrEnabled": "OCR scanned PDFs",

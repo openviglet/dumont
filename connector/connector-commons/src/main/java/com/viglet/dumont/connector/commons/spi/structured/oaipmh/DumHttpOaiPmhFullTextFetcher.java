@@ -200,10 +200,7 @@ public final class DumHttpOaiPmhFullTextFetcher implements DumOaiPmhFullTextFetc
             return Optional.empty();
         }
         Metadata metadata = new Metadata();
-        DumTextExtractor.Extraction extraction = extractor.extract(body, metadata, DumFullText.parseSetup(ocr));
-        return extraction.hasText()
-                ? Optional.of(new DumFullText(extraction.text().strip(), DumFullText.ocrPages(metadata)))
-                : Optional.empty();
+        return DumFullText.from(extractor.extractPages(body, metadata, DumFullText.parseSetup(ocr)), true);
     }
 
     private HttpResponse<InputStream> send(URI uri) throws IOException {

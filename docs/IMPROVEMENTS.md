@@ -150,32 +150,6 @@ a warning before anything is overwritten or removed.
 
 ## LXII OCR wherever a connector reads a file
 
-### LXII.5 Page numbers in repository full text (D388)
-
-**Where it showed up.** D384 asked that OCR'd text keep its page for citations. That
-holds for every PDF a repository source reads, not only scanned pages: a thesis is cited
-by page, and a hit in a 300-page text that cannot say where it matched sends the reader
-paging through the PDF.
-
-**What happens.** `DumHttpOaiPmhFullTextFetcher` and `DumHttpDSpaceRest` read a PDF
-through `DumTextExtractor` into one string appended to `text`. Tika knows the page
-boundaries (the PDF parser emits a `div class="page"` per page in its XHTML), but the
-plain-text handler drops them.
-
-**What the product should do.** Extract with a handler that keeps the page breaks, and
-decide how they reach the index. Two candidates:
-- **Inline marks** in `text`, e.g. a form feed per page: cheap, no schema change, but a
-  snippet must be mapped back to a page by Turing or the client.
-- **A page field**, a multi-valued `text_pages` with one value per page: a highlight
-  names the value it matched, so the page is its index; it costs a new field in the
-  OAI-PMH and DSpace schemas and doubles the stored text.
-
-Pick against what Viglet Turing's highlighter returns for a multi-valued field before
-building. Keep the one-million-character cap over the whole document.
-
-**Done when** a test fed a two-page PDF finds each page's words tied to its page number
-in the indexed document.
-
 ## LXIII Track X: Source configuration moves between instances
 
 The source exchange (export, import, the first-start `export/` folder) reopened.

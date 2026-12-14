@@ -131,6 +131,9 @@ public final class DumDSpaceProfile {
                     .description("The handle in dc.identifier.uri").build())
             .field(DumStructuredField.builder(DumOaiPmhSource.RELATIONS).multiValued(true)
                     .description("dc.relation, every qualifier").build())
+            .field(DumStructuredField.builder(DumOaiPmhSource.TEXT_PAGES).type(TurSEFieldType.TEXT).multiValued(true)
+                    .description("An ORIGINAL PDF page by page, each value \"p. N: ...\", when pages are on")
+                    .build())
             .field(DumStructuredField.builder(COMMUNITY).multiValued(true).facet(true)
                     .labels(DumOaiPmhSource.titles("Community", "Comunidade"))
                     .description("The names of the record's com_ sets").build())
@@ -168,6 +171,7 @@ public final class DumDSpaceProfile {
     private final DumDSpaceRest rest;
     private final boolean fullText;
     private final DumOcrSettings ocr;
+    private final boolean pages;
     private final DumFullTextTally tally;
     private final String siteKey;
     private final Listing listing;
@@ -183,6 +187,7 @@ public final class DumDSpaceProfile {
         this.rest = builder.rest;
         this.fullText = builder.fullText;
         this.ocr = builder.ocr;
+        this.pages = builder.pages;
         this.tally = new DumFullTextTally(builder.ocr != null);
         this.siteKey = builder.siteKey;
         this.listing = builder.listing;
@@ -572,30 +577,40 @@ public final class DumDSpaceProfile {
                 locator == null ? null : DumFieldProvenance.oaiPmh(locator));
         Optional<FullText> found = fullText ? fullText(bundles, contentId) : Optional.empty();
         if (found.isPresent()) {
-            parts.add(found.get().text());
+            parts.add(found.get().text().text());
             locator = (locator == null ? "" : locator + " + ") + "fulltext:" + found.get().bundle() + ":"
                     + found.get().url();
+            if (pages) {
+                DumOaiPmhSource.setPages(rec, found.get().text(),
+                        DumFieldProvenance.oaiPmh("fulltext:" + found.get().bundle() + ":" + found.get().url()));
+            }
         }
         rec.set(DumOaiPmhSource.TEXT, parts.isEmpty() ? null : String.join("\n\n", parts),
                 locator == null ? null : DumFieldProvenance.oaiPmh(locator));
     }
 
-    /** DSpace's own extracted text first, then the item's PDFs; the first that reads wins. */
+    /**
+     * DSpace's own extracted text first, then the item's PDFs; the first that reads wins. With pages
+     * on (D388) the PDFs come first, since the extracted text has no pages to cite.
+     */
     private Optional<FullText> fullText(List<Bundle> bundles, String contentId) {
-        List<FullTextCandidate> candidates = new ArrayList<>();
+        List<FullTextCandidate> extracted = new ArrayList<>();
         bundle(bundles, "TEXT").ifPresent(b -> b.bitstreams().forEach(
-                bs -> candidates.add(new FullTextCandidate("TEXT", contentUrl(bs)))));
+                bs -> extracted.add(new FullTextCandidate("TEXT", contentUrl(bs)))));
+        List<FullTextCandidate> pdfs = new ArrayList<>();
         bundle(bundles, "ORIGINAL").ifPresent(b -> b.bitstreams().stream()
                 .filter(bs -> bs.name() != null && bs.name().toLowerCase(Locale.ROOT).endsWith(".pdf"))
                 .limit(MAX_PDF_PROBES)
-                .forEach(bs -> candidates.add(new FullTextCandidate("ORIGINAL", contentUrl(bs)))));
+                .forEach(bs -> pdfs.add(new FullTextCandidate("ORIGINAL", contentUrl(bs)))));
+        List<FullTextCandidate> candidates = new ArrayList<>(pages ? pdfs : extracted);
+        candidates.addAll(pages ? extracted : pdfs);
         for (FullTextCandidate candidate : candidates) {
             try {
                 Optional<DumFullText> text = rest.read(candidate.url(), restHost, ocr)
                         .filter(t -> !t.text().isBlank());
                 if (text.isPresent()) {
                     tally.read(text.get());
-                    return Optional.of(new FullText(candidate.bundle(), candidate.url(), text.get().text()));
+                    return Optional.of(new FullText(candidate.bundle(), candidate.url(), text.get()));
                 }
             } catch (IOException | RuntimeException e) {
                 log.info("DSpace item '{}' gave no text from {}: {}", contentId, candidate.url(), e.getMessage());
@@ -610,7 +625,7 @@ public final class DumDSpaceProfile {
     private record FullTextCandidate(String bundle, String url) {
     }
 
-    private record FullText(String bundle, String url, String text) {
+    private record FullText(String bundle, String url, DumFullText text) {
     }
 
     /**
@@ -870,6 +885,7 @@ public final class DumDSpaceProfile {
         private final DumDSpaceRest rest;
         private boolean fullText = true;
         private DumOcrSettings ocr;
+        private boolean pages;
         private String siteKey;
         private Listing listing = Listing.AUTO;
 
@@ -901,6 +917,15 @@ public final class DumDSpaceProfile {
          */
         public Builder ocr(DumOcrSettings ocr) {
             this.ocr = ocr;
+            return this;
+        }
+
+        /**
+         * Also index an ORIGINAL PDF page by page, in {@code text_pages} (D388), reading the PDF ahead
+         * of the {@code TEXT} bundle, which has no pages. Off by default.
+         */
+        public Builder pages(boolean pages) {
+            this.pages = pages;
             return this;
         }
 

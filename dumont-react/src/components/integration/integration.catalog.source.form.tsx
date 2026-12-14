@@ -500,6 +500,10 @@ export const IntegrationCatalogSourceForm: React.FC<Props> = ({ value, isNew, in
                     </FormItemTwoColumns>
                   )}
                 />
+                {fullText && (
+                  <FormField control={form.control} name="oaiPmhFullTextPages"
+                    render={({ field }) => (<FormItemTwoColumns className="rounded-lg border p-4"><FormItemTwoColumns.Left className="space-y-0.5"><FormItemTwoColumns.Label className="text-base">{t("forms.catalogSource.oaiPmhFullTextPages")}</FormItemTwoColumns.Label><FormItemTwoColumns.Description>{t("forms.catalogSource.oaiPmhFullTextPagesDesc")}</FormItemTwoColumns.Description></FormItemTwoColumns.Left><FormItemTwoColumns.Right><FormControl><GradientSwitch aria-label={t("forms.catalogSource.oaiPmhFullTextPages")} checked={field.value === true} onCheckedChange={field.onChange} /></FormControl></FormItemTwoColumns.Right></FormItemTwoColumns>)} />
+                )}
               </SectionCard.Content>
             </SectionCard>
 

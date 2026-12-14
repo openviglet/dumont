@@ -27,7 +27,13 @@ import org.apache.tika.parser.pages.TextPolicy;
 import org.apache.tika.parser.pdf.PDFParserConfig;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import com.viglet.dumont.connector.commons.text.DumOcrSettings;
+import com.viglet.dumont.connector.commons.text.DumTextExtractor;
+import com.viglet.dumont.connector.commons.text.DumTextExtractor.Outcome;
+import com.viglet.dumont.connector.commons.text.DumTextExtractor.Page;
+import com.viglet.dumont.connector.commons.text.DumTextExtractor.PageSource;
 
 /** D384: a repository source's OCR choice as a parse setup, and the pages it reports. */
 class DumFullTextTest {
@@ -57,5 +63,26 @@ class DumFullTextTest {
         assertEquals(0, DumFullText.ocrPages(metadata));
         metadata.set(PDF.OCR_PAGE_COUNT, 4);
         assertEquals(4, DumFullText.ocrPages(metadata));
+    }
+
+    @Test
+    void pageValuesNameTheirPageAndSkipBlankPages() {
+        DumFullText text = new DumFullText("a b", 0, List.of(new Page(1, " Intro \n", PageSource.TEXT_LAYER),
+                new Page(2, "  ", PageSource.NONE), new Page(3, "Ata", PageSource.OCR)));
+        assertEquals(List.of("p. 1: Intro", "p. 3: Ata"), text.pageValues());
+        assertTrue(DumFullText.of("plain").pageValues().isEmpty());
+    }
+
+    @Test
+    void aDocumentWithoutPagesKeepsItsTextButNoPage() {
+        DumTextExtractor.PagedExtraction extraction = new DumTextExtractor.PagedExtraction(
+                List.of(new Page(1, " Texto do DSpace. ", PageSource.TEXT_LAYER)), new Metadata(), Outcome.COMPLETE);
+
+        DumFullText plain = DumFullText.from(extraction, false).orElseThrow();
+        assertEquals("Texto do DSpace.", plain.text());
+        assertTrue(plain.pages().isEmpty());
+        assertEquals(1, DumFullText.from(extraction, true).orElseThrow().pages().size());
+        assertFalse(DumFullText.from(new DumTextExtractor.PagedExtraction(List.of(), new Metadata(),
+                Outcome.FAILED), true).isPresent());
     }
 }

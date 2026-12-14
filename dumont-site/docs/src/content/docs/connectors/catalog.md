@@ -185,6 +185,14 @@ With **Full text from PDFs** on, the connector looks at each record's `dc:identi
 
 Full text costs a request per address tried, so a large repository takes longer to harvest. It is off by default.
 
+#### Page by page
+
+A thesis is cited by page, so a hit should be able to say where it matched. With **Page by page** on (`oaiPmhFullTextPages: true`), shown once full text is on, the connector also writes the PDF's text into `text_pages`, one value per page that holds text, each starting with its number: `p. 12: ...`. Viglet Turing's highlighting returns the value a hit matched, so a snippet from `text_pages` carries its page. To show it, mark `text_pages` as highlighted on the SN site. `text` is unchanged and still holds the whole text.
+
+- **Stored twice.** The text is indexed in `text` and again in `text_pages`, so the index grows by about the size of the full text. It is off by default.
+- **PDFs only.** Only a PDF has pages. Under the DSpace profile, the item's `ORIGINAL` PDF is read before DSpace's extracted `TEXT` bundle while this is on, since the extracted text has no pages.
+- Turning it on or off clears the watermark, so the next run reads every item again, and it travels with the source's export and import.
+
 #### Scanned PDFs (OCR)
 
 A scanned thesis is a PDF of page images with no text layer, so full text alone reads it as empty. A source can OCR those pages: OCR is off by default. In the console, the **OCR** card appears under the OAI-PMH card once full text is on; turn on **OCR scanned PDFs**, and the settings below show. Through the API or an import file they are the fields in the table. OCR needs Tesseract on the machine that runs the connector, which the Docker image ships (see [OCR on PDF pages](/docs/connectors/filesystem/#ocr-on-pdf-pages)). It applies to both the generic full text and the DSpace profile's `ORIGINAL` PDFs; the text DSpace already extracted into its `TEXT` bundle is read as is.

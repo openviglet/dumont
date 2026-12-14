@@ -137,6 +137,8 @@ public class DumCatalogSourceApi {
                 || !Objects.equals(existing.getOaiPmhMetadataPrefix(), catalogSource.getOaiPmhMetadataPrefix())
                 || !Objects.equals(existing.getOaiPmhSet(), catalogSource.getOaiPmhSet())
                 || wasFullText != fullText
+                || Boolean.TRUE.equals(existing.getOaiPmhFullTextPages()) != Boolean.TRUE
+                        .equals(catalogSource.getOaiPmhFullTextPages())
                 || !Objects.equals(DumCatalogSourceProvider.blankToNull(existing.getOaiPmhProfile()), profile)
                 || !Objects.equals(existing.getDspaceRestUrl(), catalogSource.getDspaceRestUrl())
                 || !Objects.equals(DumCatalogSourceProvider.blankToNull(existing.getDspaceListing()),
@@ -148,6 +150,8 @@ public class DumCatalogSourceApi {
         existing.setOaiPmhMetadataPrefix(catalogSource.getOaiPmhMetadataPrefix());
         existing.setOaiPmhSet(catalogSource.getOaiPmhSet());
         existing.setOaiPmhFullText(fullText);
+        // Pages (D388) change what each record holds, so turning them on or off restarts the harvest.
+        existing.setOaiPmhFullTextPages(Boolean.TRUE.equals(catalogSource.getOaiPmhFullTextPages()));
         existing.setOaiPmhProfile(profile);
         // Facet titles (D380) only apply to fields a run creates, so they never restart a harvest.
         existing.setOaiPmhLabels(DumCatalogSourceProvider.blankToNull(catalogSource.getOaiPmhLabels()));

@@ -65,4 +65,19 @@ describe("D384: the catalog source form OCRs scanned PDFs", () => {
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
     expect(put.mock.calls[0][1]).toMatchObject({ ocrEnabled: true, ocrLanguage: "por+eng", ocrDpi: 200 })
   })
+
+  it("D388: saves page-by-page full text, offered only while full text is on", async () => {
+    const put = vi.spyOn(axios, "put").mockResolvedValue({ data: SOURCE, status: 200 } as never)
+    const { container } = renderForm(SOURCE)
+    expect(screen.queryByRole("switch", { name: "Page by page" })).toBeNull()
+
+    fireEvent.click(screen.getByRole("switch", { name: "Full text from PDFs" }))
+    fireEvent.click(screen.getByRole("switch", { name: "Page by page" }))
+    const form = container.querySelector("form")
+    if (!form) throw new Error("the catalog source form did not render")
+    fireEvent.submit(form)
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
+    expect(put.mock.calls[0][1]).toMatchObject({ oaiPmhFullText: true, oaiPmhFullTextPages: true })
+  })
 })

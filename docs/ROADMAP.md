@@ -127,8 +127,6 @@ This track has no remaining pending tasks.
 
 ## Track Y — OCR wherever a connector reads a file
 
-- 📋 **D388** (deps: —) **A repository item's full text keeps no page numbers, so a search hit cannot say which page it matched** — A thesis is cited by page, and a hit in a long text that names no page sends the reader through the whole PDF. → §LXII.5
-
 ## Non-goals (do NOT add as tasks)
 
 - General-purpose open-web crawling at breadth (Scrapy/Playwright-farm scope). Dumont

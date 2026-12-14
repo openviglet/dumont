@@ -230,6 +230,23 @@ class DumCatalogSourceApiTest {
     }
 
     @Test
+    void turningPagesOnSavesItAndRereadsTheRepository() {
+        DumCatalogSource existing = DumCatalogSource.builder().id("a").oaiPmhBaseUrl("https://repo.example/oai")
+                .oaiPmhFullText(true).oaiPmhWatermark("2026-11-03T10:00:00Z").build();
+        when(repository.findById("a")).thenReturn(Optional.of(existing));
+        DumCatalogSourceRequest req = new DumCatalogSourceRequest();
+        req.setName("repo");
+        req.setOaiPmhBaseUrl("https://repo.example/oai");
+        req.setOaiPmhFullText(true);
+        req.setOaiPmhFullTextPages(true);
+
+        api.catalogSourceUpdate("a", req);
+
+        assertThat(existing.getOaiPmhFullTextPages()).isTrue();
+        assertThat(existing.getOaiPmhWatermark()).as("records gain their pages").isNull();
+    }
+
+    @Test
     void anInvalidOcrSettingIsRefused() {
         DumCatalogSource existing = DumCatalogSource.builder().id("a").build();
         when(repository.findById("a")).thenReturn(Optional.of(existing));

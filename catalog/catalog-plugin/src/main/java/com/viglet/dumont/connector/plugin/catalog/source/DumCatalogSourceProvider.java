@@ -221,12 +221,14 @@ public class DumCatalogSourceProvider implements DumStructuredSourceProvider {
         boolean fullText = oaiPmhFullText(source);
         boolean dspace = isDSpace(source);
         DumOcrSettings ocr = ocrSettings(source);
+        boolean pages = fullText && Boolean.TRUE.equals(source.getOaiPmhFullTextPages());
         return DumOaiPmhSource.builder(source.getOaiPmhBaseUrl(), oaiPmhFetcher)
                 .metadataPrefix(source.getOaiPmhMetadataPrefix())
                 .set(source.getOaiPmhSet())
                 .fullText(fullText && !dspace ? oaiPmhFullTextFetcher : null)
                 .ocr(ocr)
-                .dspace(dspace ? dspaceProfile(source, dspaceRest, fullText).ocr(ocr).build() : null)
+                .pages(pages)
+                .dspace(dspace ? dspaceProfile(source, dspaceRest, fullText).ocr(ocr).pages(pages).build() : null)
                 .labels(oaiPmhLabels(source))
                 .sourceName(source.getName())
                 .providerName(DumCatalogPlugin.PROVIDER_NAME)

@@ -63,6 +63,7 @@ public class DumCatalogExchangeProcess {
     private static final String OAI_PMH_METADATA_PREFIX = "oaiPmhMetadataPrefix";
     private static final String OAI_PMH_SET = "oaiPmhSet";
     private static final String OAI_PMH_FULL_TEXT = "oaiPmhFullText";
+    private static final String OAI_PMH_FULL_TEXT_PAGES = "oaiPmhFullTextPages";
     private static final String OAI_PMH_PROFILE = "oaiPmhProfile";
     private static final String OAI_PMH_LABELS = "oaiPmhLabels";
     private static final String DSPACE_REST_URL = "dspaceRestUrl";
@@ -110,6 +111,9 @@ public class DumCatalogExchangeProcess {
                     && DumCatalogSourceProvider.isDSpace(source)) {
                 // Off has to travel for DSpace (D314), where a missing value means on.
                 json.put(OAI_PMH_FULL_TEXT, false);
+            }
+            if (Boolean.TRUE.equals(source.getOaiPmhFullTextPages())) {
+                json.put(OAI_PMH_FULL_TEXT_PAGES, true);
             }
             json.putOpt(OAI_PMH_PROFILE, source.getOaiPmhProfile());
             if (source.getOaiPmhLabels() != null && !source.getOaiPmhLabels().isBlank()) {
@@ -241,6 +245,7 @@ public class DumCatalogExchangeProcess {
             source.setSiteKey(json.optString(SITE_KEY, null));
             source.setOaiPmhFullText(json.has(OAI_PMH_FULL_TEXT) ? Boolean.valueOf(json.optBoolean(OAI_PMH_FULL_TEXT))
                     : DumCatalogSourceProvider.isDSpace(source) ? null : Boolean.FALSE);
+            source.setOaiPmhFullTextPages(json.optBoolean(OAI_PMH_FULL_TEXT_PAGES, false));
             importOcr(source, json);
         }
         sourceRepository.save(source);

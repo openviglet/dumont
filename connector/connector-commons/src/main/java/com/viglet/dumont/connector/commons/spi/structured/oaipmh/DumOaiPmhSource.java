@@ -146,6 +146,8 @@ public final class DumOaiPmhSource implements DumStructuredSource {
     public static final String LANGUAGE = "language";
     public static final String URL = "url";
     public static final String RELATIONS = "relations";
+    /** The full text page by page (D388), so a hit can name its page; set only when pages are on. */
+    public static final String TEXT_PAGES = "text_pages";
 
     /** The Dublin Core schema every OAI-PMH source publishes. */
     public static final DumStructuredSchema SCHEMA = DumStructuredSchema.builder()
@@ -181,6 +183,9 @@ public final class DumOaiPmhSource implements DumStructuredSource {
                     .description("The dc:identifier that is an http(s) URL, handle or DOI first").build())
             .field(DumStructuredField.builder(RELATIONS).multiValued(true)
                     .description("dc:relation").build())
+            .field(DumStructuredField.builder(TEXT_PAGES).type(TurSEFieldType.TEXT).multiValued(true)
+                    .description("The full text's PDF page by page, each value \"p. N: ...\", when pages are on")
+                    .build())
             .build();
 
     /**
@@ -218,6 +223,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
     private final boolean incrementalEnabled;
     private final DumOaiPmhFullTextFetcher fullText;
     private final DumOcrSettings ocr;
+    private final boolean pages;
     private final DumFullTextTally tally;
     private final DumDSpaceProfile dspace;
     private final DumStructuredSchema schema;
@@ -244,6 +250,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         this.incrementalEnabled = builder.incremental;
         this.fullText = builder.fullText;
         this.ocr = builder.ocr;
+        this.pages = builder.pages;
         this.tally = new DumFullTextTally(builder.ocr != null);
         this.dspace = builder.dspace;
         this.schema = (builder.dspace != null ? DumDSpaceProfile.SCHEMA : SCHEMA).withLabels(builder.labels);
@@ -372,11 +379,22 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         rec.set(ABSTRACT, parts.stream().findFirst().orElse(null), provenance("description"));
         Optional<FullText> found = fullText(item);
         if (found.isPresent()) {
-            parts.add(found.get().text());
+            parts.add(found.get().text().text());
             locator = (locator == null ? "" : locator + " + ") + "fulltext:" + found.get().url();
+            if (pages) {
+                setPages(rec, found.get().text(), DumFieldProvenance.oaiPmh("fulltext:" + found.get().url()));
+            }
         }
         rec.set(TEXT, parts.isEmpty() ? null : String.join("\n\n", parts),
                 locator == null ? provenance("description") : DumFieldProvenance.oaiPmh(locator));
+    }
+
+    /** {@code text_pages}: the full text's pages that hold text, each naming its number (D388). */
+    static void setPages(DumStructuredRecord.Builder rec, DumFullText text, DumFieldProvenance provenance) {
+        List<String> values = text.pageValues();
+        if (!values.isEmpty()) {
+            rec.set(TEXT_PAGES, values, provenance);
+        }
     }
 
     private Optional<FullText> fullText(DumOaiPmhResponse.Item item) {
@@ -388,7 +406,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
                 Optional<DumFullText> text = fullText.read(url, host, ocr).filter(t -> !t.text().isBlank());
                 if (text.isPresent()) {
                     tally.read(text.get());
-                    return Optional.of(new FullText(url, text.get().text()));
+                    return Optional.of(new FullText(url, text.get()));
                 }
             } catch (IOException | RuntimeException e) {
                 log.info("OAI-PMH source '{}' read no full text for '{}' from {}: {}", sourceName,
@@ -431,7 +449,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         return uri.getPath() != null && uri.getPath().toLowerCase(Locale.ROOT).endsWith(".pdf");
     }
 
-    private record FullText(String url, String text) {
+    private record FullText(String url, DumFullText text) {
     }
 
     private static DumFieldProvenance provenance(String element) {
@@ -774,6 +792,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         private boolean incremental = true;
         private DumOaiPmhFullTextFetcher fullText;
         private DumOcrSettings ocr;
+        private boolean pages;
         private DumDSpaceProfile dspace;
         private Map<String, Map<String, String>> labels = Map.of();
 
@@ -853,6 +872,16 @@ public final class DumOaiPmhSource implements DumStructuredSource {
          */
         public Builder ocr(DumOcrSettings ocr) {
             this.ocr = ocr;
+            return this;
+        }
+
+        /**
+         * Also index the full text page by page, in {@code text_pages} (D388): one value per PDF page
+         * that holds text, starting {@code "p. N: "}, so a search hit can name its page. Off by
+         * default, since it stores the text twice. The DSpace profile takes its own.
+         */
+        public Builder pages(boolean pages) {
+            this.pages = pages;
             return this;
         }
 

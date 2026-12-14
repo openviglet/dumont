@@ -225,6 +225,25 @@ class DumCatalogOaiPmhTest {
     }
 
     @Test
+    void pagesTravelThroughExportAndImport() {
+        DumCatalogSource source = repo();
+        source.setOaiPmhFullText(true);
+        source.setOaiPmhFullTextPages(true);
+        String exported = exportOf(source);
+        assertThat(new JSONArray(exported).getJSONObject(0).getBoolean("oaiPmhFullTextPages")).isTrue();
+
+        DumCatalogSourceRepository target = mock(DumCatalogSourceRepository.class);
+        when(target.findByName("repo")).thenReturn(Optional.empty());
+        new DumCatalogExchangeProcess(target).importFromString(exported);
+
+        ArgumentCaptor<DumCatalogSource> saved = ArgumentCaptor.forClass(DumCatalogSource.class);
+        verify(target).save(saved.capture());
+        assertThat(saved.getValue().getOaiPmhFullTextPages()).isTrue();
+        source.setOaiPmhFullTextPages(false);
+        assertThat(new JSONArray(exportOf(source)).getJSONObject(0).has("oaiPmhFullTextPages")).isFalse();
+    }
+
+    @Test
     void ocrIsOffUnlessTheSourceTurnsItOn() {
         DumCatalogSource source = repo();
         source.setOcrLanguage("por");

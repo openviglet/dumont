@@ -51,6 +51,7 @@ public class DumCatalogSourceRequest {
     private String oaiPmhMetadataPrefix;
     private String oaiPmhSet;
     private Boolean oaiPmhFullText;
+    private Boolean oaiPmhFullTextPages;
     private String oaiPmhProfile;
     private String oaiPmhLabels;
     private String dspaceRestUrl;

@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSource;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourcePlugin;
 import com.viglet.dumont.connector.commons.spi.structured.DumStructuredSourceProvider;
 import com.viglet.dumont.connector.commons.text.DumOcrSettings;
+import com.viglet.dumont.connector.commons.text.DumTextExtractor;
 
 /** Harvesting an OAI-PMH 2.0 repository as a structured source (roadmap D315). */
 class DumOaiPmhSourceTest {
@@ -429,6 +431,37 @@ class DumOaiPmhSourceTest {
         assertEquals("Ata de 1931.", source.extract("oai:repo:1").orElseThrow().values().get("text"));
         assertEquals(List.of(ocr), seen);
         assertTrue(source.runNotes().contains("OCR ran on 3 page(s) in 1 item(s)"), source.runNotes().toString());
+    }
+
+    @Test
+    void withPagesOnTheFullTextIsAlsoIndexedPageByPage() {
+        DumOaiPmhFullTextFetcher paged = new DumOaiPmhFullTextFetcher() {
+            @Override
+            public Optional<String> text(String url, String host) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<DumFullText> read(String url, String host, DumOcrSettings settings) {
+                return Optional.of(new DumFullText("One\n\nTwo", 0, List.of(
+                        new DumTextExtractor.Page(1, "One", DumTextExtractor.PageSource.TEXT_LAYER),
+                        new DumTextExtractor.Page(2, "Two", DumTextExtractor.PageSource.TEXT_LAYER))));
+            }
+        };
+        String page = listRecords("2026-11-01T10:00:00Z", null, record("oai:repo:1", "One",
+                "<dc:identifier>https://repo.example/bitstream/1/tese.pdf</dc:identifier>"));
+        DumOaiPmhSource on = DumOaiPmhSource.builder(BASE, recording(pages(page)))
+                .sourceName("repo").fullText(paged).pages(true).build();
+        on.discover();
+        DumOaiPmhSource off = DumOaiPmhSource.builder(BASE, url -> page)
+                .sourceName("repo").fullText(paged).build();
+        off.discover();
+
+        Map<String, Object> values = on.extract("oai:repo:1").orElseThrow().values();
+        assertEquals(List.of("p. 1: One", "p. 2: Two"), values.get("text_pages"));
+        assertEquals("One\n\nTwo", values.get("text"));
+        assertFalse(off.extract("oai:repo:1").orElseThrow().values().containsKey("text_pages"),
+                "off by default, since it stores the text twice");
     }
 
     @Test

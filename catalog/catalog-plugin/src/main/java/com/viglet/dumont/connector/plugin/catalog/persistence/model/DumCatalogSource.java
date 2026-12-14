@@ -151,6 +151,13 @@ public class DumCatalogSource implements Serializable {
     private Boolean oaiPmhFullText;
 
     /**
+     * Whether the full text is also indexed page by page, in {@code text_pages}, so a hit can name its
+     * page (roadmap <strong>D388</strong>). Off unless set; it stores the text twice.
+     */
+    @Column(name = "oai_pmh_full_text_pages")
+    private Boolean oaiPmhFullTextPages;
+
+    /**
      * How the OAI-PMH repository is read (roadmap <strong>D314</strong>): blank or {@code generic}
      * maps Dublin Core; {@code dspace} harvests {@code dim} and completes each record from the
      * DSpace REST API at {@link #dspaceRestUrl}. With {@code dspace}, a null {@link #oaiPmhFullText}

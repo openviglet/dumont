@@ -62,6 +62,8 @@ class DumHttpOaiPmhFullTextFetcherTest {
         byte[] pdf = pdf(SENTENCE);
         server = HttpServer.create(new InetSocketAddress(HOST, 0), 0);
         server.createContext("/bitstream/paper.pdf", exchange -> respond(exchange, 200, "application/pdf", pdf));
+        byte[] thesis = pdf("Introduction chapter", "Conclusion chapter");
+        server.createContext("/bitstream/thesis.pdf", exchange -> respond(exchange, 200, "application/pdf", thesis));
         server.createContext("/download/7", exchange -> respond(exchange, 200, "application/pdf; charset=binary", pdf));
         server.createContext("/octet/paper.pdf", exchange -> respond(exchange, 200, "application/octet-stream", pdf));
         server.createContext("/items/7", exchange -> respond(exchange, 200, "text/html",
@@ -146,6 +148,15 @@ class DumHttpOaiPmhFullTextFetcherTest {
     }
 
     @Test
+    void aPdfKeepsEachPageWithItsNumber() throws IOException {
+        DumFullText read = fetcher().read(url("/bitstream/thesis.pdf"), HOST, null).orElseThrow();
+
+        assertEquals(List.of("p. 1: Introduction chapter", "p. 2: Conclusion chapter"), read.pageValues());
+        assertTrue(read.text().contains("Introduction chapter") && read.text().contains("Conclusion chapter"),
+                read.text());
+    }
+
+    @Test
     void anErrorStatusFailsTheFetch() {
         IOException e = assertThrows(IOException.class, () -> fetcher().text(url("/missing.pdf"), HOST));
         assertTrue(e.getMessage().contains("HTTP 404"), e.getMessage());
@@ -214,16 +225,19 @@ class DumHttpOaiPmhFullTextFetcherTest {
                 .getBytes(StandardCharsets.UTF_8);
     }
 
-    private static byte[] pdf(String text) throws IOException {
+    /** A PDF with one page per text. */
+    private static byte[] pdf(String... texts) throws IOException {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            PDPage page = new PDPage();
-            document.addPage(page);
-            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
-                content.beginText();
-                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
-                content.newLineAtOffset(72, 700);
-                content.showText(text);
-                content.endText();
+            for (String text : texts) {
+                PDPage page = new PDPage();
+                document.addPage(page);
+                try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                    content.beginText();
+                    content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                    content.newLineAtOffset(72, 700);
+                    content.showText(text);
+                    content.endText();
+                }
             }
             document.save(out);
             return out.toByteArray();
