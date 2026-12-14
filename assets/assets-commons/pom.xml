@@ -34,48 +34,13 @@
       <artifactId>dumont-commons</artifactId>
       <version>${project.version}</version>
     </dependency>
-    <!-- The shared, capped text extractor (DumTextExtractor, D315); the parser modules below are
-         the formats this module reads beyond the PDF one connector-commons brings. -->
+    <!-- The shared, capped text extractor (DumTextExtractor, D315) and every Tika parser module
+         with it. They are declared in connector-commons, never here (D386): this module reaches
+         the image inside assets-plugin's shade, which drops third-party jars, so a parser declared
+         here would compile and pass its tests and be missing at runtime. -->
     <dependency>
       <groupId>com.viglet.dumont</groupId>
       <artifactId>connector-commons</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.tika</groupId>
-      <artifactId>tika-core</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.tika</groupId>
-      <artifactId>tika-parsers</artifactId>
-      <type>pom</type>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.tika</groupId>
-      <artifactId>tika-parser-pdf-module</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.tika</groupId>
-      <artifactId>tika-parser-text-module</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.tika</groupId>
-      <artifactId>tika-parser-ocr-module</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.tika</groupId>
-      <artifactId>tika-parser-microsoft-module</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.levigo.jbig2</groupId>
-      <artifactId>levigo-jbig2-imageio</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.github.jai-imageio</groupId>
-      <artifactId>jai-imageio-core</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>com.github.jai-imageio</groupId>
-      <artifactId>jai-imageio-jpeg2000</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework</groupId>

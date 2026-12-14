@@ -41,6 +41,9 @@
              published to GitHub Packages and versioned independently. -->
         <viglet-core.version>2026.3.13</viglet-core.version>
         <tika.version>4.2.0</tika.version>
+        <!-- The POI release Tika ${tika.version} is built on: poi-ooxml-full must match the poi-ooxml
+             Tika brings, or the OOXML schemas and the classes reading them disagree (D386). -->
+        <poi.version>5.5.1</poi.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <mongodb.version>5.14.0</mongodb.version>
         <pf4j.version>3.16.0</pf4j.version>
@@ -482,6 +485,11 @@
                 <groupId>org.apache.tika</groupId>
                 <artifactId>tika-parser-microsoft-module</artifactId>
                 <version>${tika.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi-ooxml-full</artifactId>
+                <version>${poi.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.levigo.jbig2</groupId>

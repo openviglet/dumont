@@ -118,20 +118,33 @@
                             <finalName>db-plugin</finalName>
                             <shadedArtifactAttached>true</shadedArtifactAttached>
                             <artifactSet>
+                                <!-- The JDBC drivers ship inside the plugin (D386): the app jar
+                                     carries only H2, so without them a PostgreSQL, MariaDB or
+                                     Oracle source fails Class.forName in the image. -->
                                 <includes>
                                     <include>com.viglet.dumont:db-commons:*</include>
+                                    <include>org.postgresql:postgresql:*</include>
+                                    <include>org.mariadb.jdbc:mariadb-java-client:*</include>
+                                    <include>com.oracle.ojdbc:ojdbc8:*</include>
                                 </includes>
                             </artifactSet>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>com.viglet.dumont.connector.plugin.db.DumDbPlugin</mainClass>
                                 </transformer>
+                                <!-- Each driver registers itself in META-INF/services/java.sql.Driver;
+                                     merged, so DriverManager finds all three and not the last one. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                             </transformers>
                             <filters>
                                 <filter>
                                     <artifact>*:*</artifact>
                                     <excludes>
                                         <exclude>META-INF/MANIFEST.MF</exclude>
+                                        <!-- A signed driver's signatures no longer match once shaded. -->
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
                                     </excludes>
                                 </filter>
                             </filters>

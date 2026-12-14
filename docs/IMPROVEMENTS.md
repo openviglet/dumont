@@ -164,13 +164,12 @@ OCR parser stays off, and a scanned page comes back as `PageSource.NONE` with no
 and no run-record note. A source set to `por+eng` in its OCR card has no language data
 to load either.
 
-**What the image should do.** Install `tesseract-ocr` with the language data the docs
-name, at least `tesseract-ocr-eng` and `tesseract-ocr-por`, in the runtime stage of
-`Dockerfile` and of `Dockerfile.local`, the host-built image that mirrors it, with
-`--no-install-recommends` and the apt lists removed. Add a startup log line saying
-whether OCR is available and which languages are installed, so a container without it
-says so instead of skipping pages silently. The connectors docs' OCR section should say
-that the image ships it.
+**What the image should do.** The root `Dockerfile` installs `tesseract-ocr` with `eng`
+and `por` data (546db857), but `publish-docker.yml` builds the published image from
+`Dockerfile.local`, which still has none: install it there too. Then pass
+`--require-ocr` to the smoke step (`scripts/docker/image-smoke.sh`, D386), so an image
+without it is never pushed. Add a startup log line saying whether OCR is available and
+which languages are installed.
 
 **Workaround.** None in the consumer: it waits on this line (the consumer's FI167).
 
@@ -204,33 +203,3 @@ Tesseract (D383). **Workaround:** none; the consumer's FI167 waits on this line.
 
 **Done when** a DSpace source with OCR on, fed a scanned PDF with no TEXT bundle,
 indexes the item with its OCR'd text and the run record counts the pages.
-
-### LXII.3 A plugin's own jars in the image (D386)
-
-**Where it happened.** Proving D383 in the published image (the hung run that followed
-is D385): an assets source with `contentField: "text"` over one scanned PDF died at once
-with `NoClassDefFoundError: org/apache/tika/parser/ocr/TesseractOCRConfig`, thrown from
-`DumFileUtils`.
-
-**Why.** Each `*-plugin` shade keeps only its own `*-commons`; third-party jars must come
-from the app jar, which carries `tika-core`, the PDF module and the libraries the other
-plugins share. Two plugins need more than that:
-- **assets**: `assets-commons` declares the Tika OCR, Microsoft and text modules, none of
-  them in the image: no OCR, no Word or Excel. The db plugin reads files through the same
-  `DumFileUtils`.
-- **db**: `postgresql`, `mariadb-java-client` and `ojdbc8` are declared but not shipped,
-  so `Class.forName` in `DumDbStructuredSource` fails for every database but H2.
-
-Unit tests pass: Maven puts the whole tree on their classpath.
-
-**What the product should do.**
-- Move the Tika parser modules into `connector-commons`, beside `tika-core` and the PDF
-  module the app already ships: one copy for assets, db and repository sources (D384),
-  never a second Tika shaded into a plugin.
-- Shade the JDBC drivers into `db-plugin`.
-- An image smoke test: start the built image, parse a DOCX and a scanned PDF through an
-  assets source, and load each bundled JDBC driver, so a class missing at runtime fails
-  the build and not a user's run.
-
-**Done when** the published image indexes a DOCX's text and a scanned PDF's OCR'd text
-from an assets source, and loads the PostgreSQL, MariaDB and Oracle drivers.

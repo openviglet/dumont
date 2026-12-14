@@ -101,6 +101,20 @@ jobs:
             type=raw,value=${{ steps.cfg.outputs.version }},enable=${{ steps.cfg.outputs.release == 'true' }}
             type=raw,value=${{ github.ref_name }}-snapshot,enable=${{ steps.cfg.outputs.release != 'true' }}
             type=raw,value=sha-${{ steps.cfg.outputs.short }}
+      # D386: build the image locally first and run the probe in it, so an image whose plugins
+      # miss a class they call at runtime is never pushed. The push below reuses this build.
+      - name: Build Docker image for the smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile.local
+          load: true
+          push: false
+          build-args: |
+            CACHE_BUST=${{ steps.cfg.outputs.commit }}
+          tags: dumont-smoke:${{ steps.cfg.outputs.short }}
+      - name: Smoke test the image
+        run: sh scripts/docker/image-smoke.sh "dumont-smoke:${{ steps.cfg.outputs.short }}"
       - name: Build and push Docker image
         id: build
         uses: docker/build-push-action@v7

@@ -118,12 +118,14 @@ This will:
 
 ## Supported Databases
 
-| Database | Driver | Connection String Example |
-|---|---|---|
-| **MariaDB** | `org.mariadb.jdbc.Driver` | `jdbc:mariadb://host:3306/dbname` |
-| **MySQL** | `com.mysql.cj.jdbc.Driver` | `jdbc:mysql://host:3306/dbname` |
-| **PostgreSQL** | `org.postgresql.Driver` | `jdbc:postgresql://host:5432/dbname` |
-| **Oracle** | `oracle.jdbc.OracleDriver` | `jdbc:oracle:thin:@host:1521/service` |
+| Database | Driver | Connection String Example | Bundled |
+|---|---|---|---|
+| **MariaDB** | `org.mariadb.jdbc.Driver` | `jdbc:mariadb://host:3306/dbname` | Yes |
+| **PostgreSQL** | `org.postgresql.Driver` | `jdbc:postgresql://host:5432/dbname` | Yes |
+| **Oracle** | `oracle.jdbc.OracleDriver` | `jdbc:oracle:thin:@host:1521/service` | Yes |
+| **MySQL** | `com.mysql.cj.jdbc.Driver` | `jdbc:mysql://host:3306/dbname` | No |
+
+The bundled drivers ship inside `db-plugin.jar`, so the Docker image and a standalone install reach those databases with nothing to add. For any other database, put its JDBC driver jar in the plugin directory (`/app/libs` in the Docker image, the `loader.path` folder in a standalone install) and name its class in `--driver`.
 
 ---
 

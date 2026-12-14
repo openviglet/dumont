@@ -127,9 +127,8 @@ This track has no remaining pending tasks.
 
 ## Track Y — OCR wherever a connector reads a file
 
-- ⏳ **D383** (deps: D386) **The published image has no Tesseract, so OCR never runs and a scanned page is indexed empty without a word** — The end-to-end OCR of a scanned PDF in the image waits on D386, which puts Tika's OCR parser beside it. → §LXII.1
-- 📋 **D384** (deps: D386) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — A repository's scanned papers carry metadata only, so their words never reach search or the assistant's answers. → §LXII.2
-- 📋 **D386** (deps: —) **The image ships plugins without their third-party jars: assets reads no file text, db reaches no PostgreSQL or Oracle** — Every assets source with a content field and every non-H2 database source fails in the image, while the unit tests pass. → §LXII.3
+- ⏳ **D383** (deps: D386 ✅) **The published image has no Tesseract, so OCR never runs and a scanned page is indexed empty without a word** — The published image is built from Dockerfile.local, which still installs no Tesseract, so a scanned page enters search with no text. → §LXII.1
+- 📋 **D384** (deps: D386 ✅) **A DSpace or OAI-PMH source reads a record's PDF without OCR, so a scanned item enters with no text** — A repository's scanned papers carry metadata only, so their words never reach search or the assistant's answers. → §LXII.2
 
 ## Done when — D383
 
