@@ -97,6 +97,17 @@ Each assets source can change these defaults in the **OCR** card of its **Advanc
 
 A value out of range, such as a DPI of 5000 or a language with characters other than letters, `_` and `+`, is refused when the source is saved, with a message naming it. The settings travel with the source's export and import. Database sources that index files from a path column always read them with the defaults.
 
+#### OCR and memory
+
+Rendering a scanned page for Tesseract holds its image in the Java heap, so OCR needs more memory than reading text layers. The connector sizes two limits to the heap it was started with:
+
+- **A document in memory**: at most a sixteenth of the heap, between 16 and 128 MiB, of a PDF is kept in memory while it is read. The rest goes to a temporary file.
+- **A page image**: a page whose rendered image would be larger than a twenty-fourth of the heap in pixels, between 10 and 100 million, is skipped and adds no text. With the Docker image's default of `-Xmx512m` that is about 22 million pixels, which holds an A3 scan at 300 DPI.
+
+If a file still runs out of memory, the connector indexes it without its text and goes on to the next file. The run record names it, for example `1 file(s) ran out of memory reading their text and were indexed without it: /data/scans/map.pdf; raise the heap or lower the OCR DPI`. Up to ten files are named, and any beyond that are counted.
+
+When that happens, raise the heap with `JAVA_OPTS` (for example `-Xmx2g`) or lower the source's **Render DPI**. A source that extracts several files at once needs that much heap for each one.
+
 ---
 
 ## CLI Parameters

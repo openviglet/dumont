@@ -37,6 +37,8 @@ public class DumTikaFileAttributes {
 	private File file;
 	private String content;
 	private Metadata metadata;
+	/** Whether extracting the text ran out of heap, so the content is empty (roadmap D389). */
+	private boolean heapExhausted;
 
 	public DumTikaFileAttributes(File file, String content, Metadata metadata) {
 		super();

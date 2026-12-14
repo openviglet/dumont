@@ -184,7 +184,9 @@ public class DumFileUtils {
         if (contentFile.length() > EXTRACTOR.maxChars()) {
             contentFile.setLength(EXTRACTOR.maxChars());
         }
-        return new DumTikaFileAttributes(file, contentFile.toString(), metadata);
+        DumTikaFileAttributes attributes = new DumTikaFileAttributes(file, contentFile.toString(), metadata);
+        attributes.setHeapExhausted(result.outcome() == DumTextExtractor.Outcome.OUT_OF_MEMORY);
+        return attributes;
     }
 
     public static DumTikaFileAttributes parseFile(MultipartFile multipartFile) {
@@ -317,7 +319,7 @@ public class DumFileUtils {
         DumTextExtractor.Extraction extraction = EXTRACTOR.extract(stream, new Metadata(), ocr::applyTo);
         return switch (extraction.outcome()) {
             case COMPLETE, TRUNCATED -> Optional.of(extraction.text());
-            case TOO_LARGE, FAILED -> Optional.empty();
+            case TOO_LARGE, FAILED, OUT_OF_MEMORY -> Optional.empty();
         };
     }
 

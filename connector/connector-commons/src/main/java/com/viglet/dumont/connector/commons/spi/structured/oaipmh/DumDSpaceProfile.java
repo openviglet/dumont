@@ -604,6 +604,7 @@ public final class DumDSpaceProfile {
                 .forEach(bs -> pdfs.add(new FullTextCandidate("ORIGINAL", contentUrl(bs)))));
         List<FullTextCandidate> candidates = new ArrayList<>(pages ? pdfs : extracted);
         candidates.addAll(pages ? extracted : pdfs);
+        boolean heapExhausted = false;
         for (FullTextCandidate candidate : candidates) {
             try {
                 Optional<DumFullText> text = rest.read(candidate.url(), restHost, ocr)
@@ -612,11 +613,17 @@ public final class DumDSpaceProfile {
                     tally.read(text.get());
                     return Optional.of(new FullText(candidate.bundle(), candidate.url(), text.get()));
                 }
+            } catch (DumFullText.HeapExhausted e) {
+                // The next candidate, often DSpace's own extracted text, may still read (D389).
+                heapExhausted = true;
+                log.warn("DSpace item '{}' ran out of memory reading {}", contentId, candidate.url());
             } catch (IOException | RuntimeException e) {
                 log.info("DSpace item '{}' gave no text from {}: {}", contentId, candidate.url(), e.getMessage());
             }
         }
-        if (!candidates.isEmpty()) {
+        if (heapExhausted) {
+            tally.heapExhausted(contentId);
+        } else if (!candidates.isEmpty()) {
             tally.empty();
         }
         return Optional.empty();

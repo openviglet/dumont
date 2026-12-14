@@ -17,6 +17,7 @@ package com.viglet.dumont.connector.commons.spi.structured.oaipmh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.tika.metadata.Metadata;
@@ -74,7 +75,7 @@ class DumFullTextTest {
     }
 
     @Test
-    void aDocumentWithoutPagesKeepsItsTextButNoPage() {
+    void aDocumentWithoutPagesKeepsItsTextButNoPage() throws DumFullText.HeapExhausted {
         DumTextExtractor.PagedExtraction extraction = new DumTextExtractor.PagedExtraction(
                 List.of(new Page(1, " Texto do DSpace. ", PageSource.TEXT_LAYER)), new Metadata(), Outcome.COMPLETE);
 
@@ -84,5 +85,20 @@ class DumFullTextTest {
         assertEquals(1, DumFullText.from(extraction, true).orElseThrow().pages().size());
         assertFalse(DumFullText.from(new DumTextExtractor.PagedExtraction(List.of(), new Metadata(),
                 Outcome.FAILED), true).isPresent());
+    }
+
+    @Test
+    void aParseThatRanOutOfHeapIsReportedRatherThanReadAsEmpty() {
+        DumTextExtractor.PagedExtraction exhausted = new DumTextExtractor.PagedExtraction(List.of(), new Metadata(),
+                Outcome.OUT_OF_MEMORY);
+        assertThrows(DumFullText.HeapExhausted.class, () -> DumFullText.from(exhausted, true));
+    }
+
+    @Test
+    void theRunRecordNamesTheItemsThatRanOutOfHeap() {
+        DumFullTextTally tally = new DumFullTextTally(true);
+        tally.heapExhausted("oai:repo:1");
+        assertEquals(List.of("1 item(s) ran out of memory reading their text and were indexed without it: "
+                + "oai:repo:1; raise the heap or lower the OCR DPI"), tally.notes());
     }
 }

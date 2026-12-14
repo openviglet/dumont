@@ -26,9 +26,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -171,6 +173,36 @@ class DumDSpaceProfileTest {
 
         assertEquals(List.of(REST + "/core/bitstreams/pdf1/content"), rest.textCalls, "the PDF first");
         assertEquals(List.of("p. 1: Capítulo um", "p. 3: Capítulo dois"), r.values().get("text_pages"));
+    }
+
+    @Test
+    void aPdfThatRunsOutOfHeapLeavesTheItemIndexedWithoutTextAndNamedInTheRun() {
+        rest.publicItem("123456789/7", "u7", scannedOnly());
+        rest.exhausting.add(REST + "/core/bitstreams/pdf1/content");
+        DumOcrSettings ocr = DumOcrSettings.DEFAULTS;
+
+        DumOaiPmhSource source = harvest(listRecords(record()), true, null, ocr);
+        DumStructuredRecord r = source.extract(ID).orElseThrow();
+
+        assertEquals("Resumo da tese.", r.values().get("text"), "the record's own description is kept");
+        assertTrue(source.runNotes().stream().anyMatch(n -> n.startsWith("1 item(s) ran out of memory")
+                && n.contains(ID)), source.runNotes().toString());
+        assertTrue(source.runNotes().stream().noneMatch(n -> n.contains("gave no text")),
+                "an item that ran out of heap is not also counted as empty");
+    }
+
+    @Test
+    void whenThePdfRunsOutOfHeapDSpacesOwnTextIsReadInstead() {
+        rest.publicItem("123456789/7", "u7", bundles());
+        rest.text.put(REST + "/core/bitstreams/txt1/content", Optional.of("Texto do DSpace."));
+        rest.exhausting.add(REST + "/core/bitstreams/pdf1/content");
+
+        DumOaiPmhSource source = harvest(listRecords(record()), true, null, DumOcrSettings.DEFAULTS, true);
+        DumStructuredRecord r = source.extract(ID).orElseThrow();
+
+        assertEquals("Resumo da tese.\n\nTexto do DSpace.", r.values().get("text"));
+        assertTrue(source.runNotes().stream().noneMatch(n -> n.contains("ran out of memory")),
+                "an item that still got text is not reported as indexed without it");
     }
 
     @Test
@@ -639,6 +671,7 @@ class DumDSpaceProfileTest {
         final List<String> textCalls = new ArrayList<>();
         final Map<String, Integer> ocrPages = new HashMap<>();
         final List<DumOcrSettings> ocrSeen = new ArrayList<>();
+        final Set<String> exhausting = new HashSet<>();
         final Map<String, List<DumTextExtractor.Page>> pages = new HashMap<>();
 
         FakeRest() {
@@ -692,6 +725,10 @@ class DumDSpaceProfileTest {
         @Override
         public Optional<DumFullText> read(String url, String host, DumOcrSettings ocr) throws IOException {
             ocrSeen.add(ocr);
+            if (exhausting.contains(url)) {
+                textCalls.add(url);
+                throw new DumFullText.HeapExhausted();
+            }
             return text(url, host).map(t -> new DumFullText(t, ocrPages.getOrDefault(url, 0),
                     pages.getOrDefault(url, List.of())));
         }

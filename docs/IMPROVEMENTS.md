@@ -150,36 +150,6 @@ a warning before anything is overwritten or removed.
 
 ## LXII OCR wherever a connector reads a file
 
-### LXII.6 One item's OCR takes the run down (D389)
-
-**Where it happened.** A DSpace source, 247 items, OCR on (D384), page-by-page text
-(D388), `-Xmx768m`: the harvest died at item 37 with `OutOfMemoryError` in the run
-record (D385). With `-Xmx2g` it finished, OCR on 369 pages in 58 items. D388 puts an
-item's PDFs ahead of DSpace's extracted text, so OCR now runs on items that already had
-text.
-
-**What is wrong.** `DumTextExtractor.run` catches only `IOException`, `SAXException` and
-`TikaException`; every caller (assets, the OAI-PMH fetcher, DSpace REST) catches
-`IOException | RuntimeException`, so one item's `Error` ends the run unnamed. Tika
-already renders one page at a time; what `DumOcrSettings` leaves unset is Tika's memory
-bounds: `PDFParserConfig.maxMainMemoryBytes` defaults to 512 MiB of a document held in
-heap before PDFBox spills to disk, and `OcrConfig.maxImagePixels` / `maxPagesToOcr` are
-unset. The image ships `-Xmx512m` with no OCR figure.
-
-**What the product should do.**
-- Set those bounds in `configureDefaults`, sized to the heap, so a document spills to disk
-  and an oversized page is skipped.
-- In `DumTextExtractor`, map a parse's `OutOfMemoryError` to `FAILED`: one seam for every
-  connector, a backstop only.
-- Name the items whose text was dropped (a bounded list) in the run record.
-- Document a heap figure per concurrent extraction (pool threads multiply the peak).
-
-**Workaround.** The consumer raised `-Xmx` to 2 GB.
-
-**Done when** a harvest with one oversized scanned PDF under a small heap finishes,
-indexes every other item, and names the one it could not OCR, for assets and repository
-sources alike.
-
 ## LXIII Track X: Source configuration moves between instances
 
 The source exchange (export, import, the first-start `export/` folder) reopened.

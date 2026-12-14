@@ -875,3 +875,4 @@
 - **D386** — Tika's parsers and OOXML schemas live in connector-commons and the JDBC drivers in db-plugin, and an image probe run before every push reads a DOCX and scanned PDF and loads each driver.
 - **D384** — The catalog source form's OCR card turns OCR on for a repository's full text and sets its settings; page numbers moved to D388.
 - **D388** — A repository source can index its PDF full text page by page in text_pages, each value naming its page, so a highlighted hit cites the page.
+- **D389** — An item whose text extraction runs out of heap is indexed without its text and named in the run record, and the harvest goes on; Tika's memory limits are sized to the heap.

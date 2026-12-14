@@ -28,8 +28,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.tika.io.TikaInputStream;
+import org.apache.tika.mime.MediaType;
+import org.apache.tika.parser.ParseContext;
+import org.apache.tika.parser.Parser;
+import org.xml.sax.ContentHandler;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.PDF;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -98,6 +104,31 @@ class DumTextExtractorTest {
 
         assertEquals(Outcome.FAILED, extraction.outcome());
         assertEquals("", extraction.text());
+    }
+
+    @Test
+    void aParseThatRunsOutOfHeapIsThatDocumentsFailureNotTheCallers() {
+        Parser exhausting = new Parser() {
+            @Override
+            public Set<MediaType> getSupportedTypes(ParseContext context) {
+                return Set.of(MediaType.TEXT_PLAIN);
+            }
+
+            @Override
+            public void parse(TikaInputStream stream, ContentHandler handler, Metadata metadata,
+                    ParseContext context) {
+                throw new OutOfMemoryError("Java heap space");
+            }
+        };
+        DumTextExtractor extractor = DumTextExtractor.builder().parser(() -> exhausting).build();
+        byte[] text = SENTENCE.getBytes(StandardCharsets.UTF_8);
+
+        DumTextExtractor.Extraction plain = extractor.extract(new ByteArrayInputStream(text));
+        assertEquals(Outcome.OUT_OF_MEMORY, plain.outcome());
+        assertEquals("", plain.text());
+        DumTextExtractor.PagedExtraction paged = extractor.extractPages(new ByteArrayInputStream(text));
+        assertEquals(Outcome.OUT_OF_MEMORY, paged.outcome());
+        assertFalse(paged.hasText());
     }
 
     @Test

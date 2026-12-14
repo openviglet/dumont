@@ -188,7 +188,7 @@ public final class DumHttpOaiPmhFullTextFetcher implements DumOaiPmhFullTextFetc
     }
 
     private Optional<DumFullText> read(URI uri, HttpResponse<InputStream> response, InputStream body,
-            String contentType, DumOcrSettings ocr) {
+            String contentType, DumOcrSettings ocr) throws DumFullText.HeapExhausted {
         if (!isPdf(contentType, uri.getPath())) {
             log.debug("No full text at {}: served as '{}'", DumHttpRetry.redact(uri.toString()), contentType);
             return Optional.empty();

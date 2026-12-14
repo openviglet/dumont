@@ -40,6 +40,7 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import com.viglet.dumont.connector.assets.commons.DumFileUtils;
+import com.viglet.dumont.connector.commons.text.DumHeapExhaustions;
 import com.viglet.dumont.connector.commons.text.DumOcrSettings;
 import com.viglet.dumont.connector.assets.commons.DumTikaFileAttributes;
 import com.viglet.dumont.connector.commons.spi.structured.DumEmbeddingRole;
@@ -93,6 +94,7 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
     /** Pages Tika OCR'd in this run, and the files they came from (D357); extraction may be concurrent. */
     private final AtomicInteger ocrPages = new AtomicInteger();
     private final AtomicInteger ocrFiles = new AtomicInteger();
+    private final DumHeapExhaustions heapExhausted = new DumHeapExhaustions("file");
 
     /** The OCR settings this source's files are parsed with (D357). */
     private final DumOcrSettings ocr;
@@ -269,6 +271,9 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
             ocrPages.addAndGet(pages);
             ocrFiles.incrementAndGet();
         }
+        if (attributes != null && attributes.isHeapExhausted()) {
+            heapExhausted.add(attributes.getFile().getAbsolutePath());
+        }
     }
 
     /**
@@ -277,11 +282,13 @@ public class DumAssetsStructuredSource implements DumStructuredSource {
      */
     @Override
     public List<String> runNotes() {
+        List<String> notes = new ArrayList<>();
         int pages = ocrPages.get();
-        if (pages == 0) {
-            return List.of();
+        if (pages > 0) {
+            notes.add("OCR ran on %d page(s) in %d file(s)".formatted(pages, ocrFiles.get()));
         }
-        return List.of("OCR ran on %d page(s) in %d file(s)".formatted(pages, ocrFiles.get()));
+        heapExhausted.note().ifPresent(notes::add);
+        return notes;
     }
 
     private String applyPrefix(String absolutePath) {

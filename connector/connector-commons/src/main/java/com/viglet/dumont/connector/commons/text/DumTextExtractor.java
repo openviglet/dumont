@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.apache.tika.exception.TikaException;
 import org.apache.tika.exception.WriteLimitReachedException;
@@ -82,11 +83,13 @@ public final class DumTextExtractor {
     private final long maxBytes;
     private final int maxChars;
     private final Consumer<ParseContext> contextSetup;
+    private final Supplier<Parser> parsers;
 
     private DumTextExtractor(Builder builder) {
         this.maxBytes = builder.maxBytes;
         this.maxChars = builder.maxChars;
         this.contextSetup = builder.contextSetup;
+        this.parsers = builder.parsers;
     }
 
     /** An extractor with the default caps. */
@@ -218,7 +221,7 @@ public final class DumTextExtractor {
     /** One parse into {@code handler}, answering how it ended; the handler holds what was read. */
     private Outcome run(TikaInputStream stream, ContentHandler handler, Metadata metadata,
             Consumer<ParseContext> perCall, Bounded bounded) {
-        AutoDetectParser parser = new AutoDetectParser();
+        Parser parser = parsers.get();
         ParseContext context = new ParseContext();
         context.set(Parser.class, parser);
         contextSetup.accept(context);
@@ -233,6 +236,9 @@ public final class DumTextExtractor {
             return failedOutcome(bounded, e);
         } catch (IOException | TikaException e) {
             return failedOutcome(bounded, e);
+        } catch (OutOfMemoryError e) { // NOSONAR java:S1181 - one document's parse, dropped and reported (D389)
+            log.warn("Text extraction ran out of heap; the document's text is dropped");
+            return Outcome.OUT_OF_MEMORY;
         }
     }
 
@@ -258,7 +264,13 @@ public final class DumTextExtractor {
         /** The document was over the byte cap and was not parsed. */
         TOO_LARGE,
         /** The document could not be read or parsed. */
-        FAILED;
+        FAILED,
+        /**
+         * The parse ran out of heap (roadmap D389), typically rendering a scanned page for OCR: what
+         * it had read is dropped with the rest of the parse, so the caller can go on to the next
+         * document and say which one this was.
+         */
+        OUT_OF_MEMORY;
 
         /** Whether the parse produced text worth keeping, all of it or up to the cap. */
         boolean read() {
@@ -511,8 +523,15 @@ public final class DumTextExtractor {
         private int maxChars = DEFAULT_MAX_CHARS;
         private Consumer<ParseContext> contextSetup = context -> {
         };
+        private Supplier<Parser> parsers = AutoDetectParser::new;
 
         private Builder() {
+        }
+
+        /** The parser each call runs, in place of format detection: for tests in this package. */
+        Builder parser(Supplier<Parser> parsers) {
+            this.parsers = parsers;
+            return this;
         }
 
         /** The largest document parsed, in bytes; anything larger is {@link Outcome#TOO_LARGE}. */

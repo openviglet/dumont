@@ -210,6 +210,8 @@ These are the same settings an assets source has, with the same limits: a value 
 
 A run that OCR'd any page notes it in its run record, for example `OCR ran on 40 page(s) in 3 item(s)`. Under the DSpace profile, a run also counts the items that named a file but gave no text, and with OCR off it adds that a scanned one reads as empty, which is the sign that the repository holds scans.
 
+OCR uses the same memory limits as an assets source (see [OCR and memory](/docs/connectors/filesystem/#ocr-and-memory)). An item whose PDF still runs out of memory is indexed from its metadata, without that text, and the harvest goes on. Under the DSpace profile, the item's next file is tried first, often the text DSpace already extracted. If no file gives text, the run record names the item, for example `1 item(s) ran out of memory reading their text and were indexed without it: oai:repo:123; raise the heap or lower the OCR DPI`.
+
 ### DSpace
 
 Most Brazilian university repositories run DSpace. Its `oai_dc` output merges authors with advisors and drops the community and collection, so a DSpace repository is better read with the **DSpace profile**: the same harvest, in DSpace's own `dim` format, with each item completed from the DSpace REST API. Turn on **DSpace profile** in the OAI-PMH card and fill **DSpace REST API URL**. That is the REST base on the repository's host, usually ending in `/server/api`. The connector never guesses it, because an install can serve it under any path, such as `/repository/api`. Through the API or an import file, the same settings are `oaiPmhProfile: "dspace"`, `dspaceRestUrl` and `siteKey`.

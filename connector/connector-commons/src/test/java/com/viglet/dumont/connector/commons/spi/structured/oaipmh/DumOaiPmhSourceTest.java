@@ -434,6 +434,39 @@ class DumOaiPmhSourceTest {
     }
 
     @Test
+    void anItemWhoseFullTextRunsOutOfHeapIsIndexedWithoutItAndNamedInTheRun() {
+        DumOaiPmhFullTextFetcher exhausting = new DumOaiPmhFullTextFetcher() {
+            @Override
+            public Optional<String> text(String url, String host) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<DumFullText> read(String url, String host, DumOcrSettings settings)
+                    throws DumFullText.HeapExhausted {
+                if (url.contains("/1/")) {
+                    throw new DumFullText.HeapExhausted();
+                }
+                return Optional.of(new DumFullText("Ata de 1931.", 1));
+            }
+        };
+        DumOaiPmhSource source = DumOaiPmhSource.builder(BASE, recording(pages(listRecords(
+                "2026-11-01T10:00:00Z", null,
+                record("oai:repo:1", "One", "<dc:identifier>https://repo.example/bitstream/1/big.pdf</dc:identifier>"),
+                record("oai:repo:2", "Two", "<dc:identifier>https://repo.example/bitstream/2/ata.pdf</dc:identifier>")))))
+                .sourceName("repo").fullText(exhausting).ocr(DumOcrSettings.DEFAULTS).build();
+        source.discover();
+
+        DumStructuredRecord first = source.extract("oai:repo:1").orElseThrow();
+        assertEquals("One", first.values().get("title"), "the item is indexed from its metadata");
+        assertEquals("Ata de 1931.", source.extract("oai:repo:2").orElseThrow().values().get("text"),
+                "the harvest goes on to the next item");
+        assertTrue(source.runNotes().stream().anyMatch(n -> n.startsWith(
+                "1 item(s) ran out of memory reading their text and were indexed without it: oai:repo:1;")),
+                source.runNotes().toString());
+    }
+
+    @Test
     void withPagesOnTheFullTextIsAlsoIndexedPageByPage() {
         DumOaiPmhFullTextFetcher paged = new DumOaiPmhFullTextFetcher() {
             @Override

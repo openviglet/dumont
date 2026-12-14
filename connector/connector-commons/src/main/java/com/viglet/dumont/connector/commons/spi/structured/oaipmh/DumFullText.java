@@ -15,6 +15,7 @@
 
 package com.viglet.dumont.connector.commons.spi.structured.oaipmh;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -58,8 +59,13 @@ public record DumFullText(String text, int ocrPages, List<DumTextExtractor.Page>
      *
      * @param paged whether the document is one that has pages (a PDF); otherwise its single "page"
      *              is the whole text and is not kept
+     * @throws HeapExhausted when the parse ran out of heap, so the caller can name the item
      */
-    static Optional<DumFullText> from(DumTextExtractor.PagedExtraction extraction, boolean paged) {
+    static Optional<DumFullText> from(DumTextExtractor.PagedExtraction extraction, boolean paged)
+            throws HeapExhausted {
+        if (extraction.outcome() == DumTextExtractor.Outcome.OUT_OF_MEMORY) {
+            throw new HeapExhausted();
+        }
         if (!extraction.hasText()) {
             return Optional.empty();
         }
@@ -84,6 +90,18 @@ public record DumFullText(String text, int ocrPages, List<DumTextExtractor.Page>
      */
     static Consumer<ParseContext> parseSetup(DumOcrSettings ocr) {
         return ocr == null ? DumOcrSettings::disable : ocr::configure;
+    }
+
+    /**
+     * A document whose parse ran out of heap (roadmap D389). Its text is dropped; the item is still
+     * indexed from its metadata and named in the run record, and the harvest goes on.
+     */
+    public static final class HeapExhausted extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        public HeapExhausted() {
+            super("the document's text extraction ran out of heap");
+        }
     }
 
     /** The pages Tika's PDF parser OCR'd, as it counts them into the parse's metadata. */

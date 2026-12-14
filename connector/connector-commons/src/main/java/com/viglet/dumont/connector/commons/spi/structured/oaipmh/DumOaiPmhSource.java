@@ -401,6 +401,7 @@ public final class DumOaiPmhSource implements DumStructuredSource {
         if (fullText == null) {
             return Optional.empty();
         }
+        boolean heapExhausted = false;
         for (String url : fullTextCandidates(item, host)) {
             try {
                 Optional<DumFullText> text = fullText.read(url, host, ocr).filter(t -> !t.text().isBlank());
@@ -408,10 +409,17 @@ public final class DumOaiPmhSource implements DumStructuredSource {
                     tally.read(text.get());
                     return Optional.of(new FullText(url, text.get()));
                 }
+            } catch (DumFullText.HeapExhausted e) {
+                heapExhausted = true;
+                log.warn("OAI-PMH source '{}' ran out of memory reading the full text of '{}' from {}",
+                        sourceName, item.identifier(), url);
             } catch (IOException | RuntimeException e) {
                 log.info("OAI-PMH source '{}' read no full text for '{}' from {}: {}", sourceName,
                         item.identifier(), url, e.getMessage());
             }
+        }
+        if (heapExhausted) {
+            tally.heapExhausted(item.identifier());
         }
         return Optional.empty();
     }

@@ -56,6 +56,33 @@ class DumOcrSettingsTest {
     }
 
     @Test
+    void theMemoryBoundsFollowTheHeapWithinAFloorAndACeiling() {
+        long mib = 1024L * 1024;
+        assertEquals(32 * mib, DumOcrSettings.maxMainMemoryBytes(512 * mib));
+        assertEquals(16 * mib, DumOcrSettings.maxMainMemoryBytes(64 * mib));
+        assertEquals(128 * mib, DumOcrSettings.maxMainMemoryBytes(8192 * mib));
+        assertTrue(DumOcrSettings.maxImagePixels(512 * mib) > 17_000_000L, "an A3 page at 300 DPI fits 512 MiB");
+        assertEquals(10_000_000L, DumOcrSettings.maxImagePixels(64 * mib));
+        assertEquals(100_000_000L, DumOcrSettings.maxImagePixels(8192 * mib));
+    }
+
+    @Test
+    void everyParseSetupSpillsALargePdfToDiskRatherThanHoldingItInHeap() {
+        long expected = DumOcrSettings.maxMainMemoryBytes(Runtime.getRuntime().maxMemory());
+        ParseContext defaults = new ParseContext();
+        DumOcrSettings.configureDefaults(defaults);
+        ParseContext disabled = new ParseContext();
+        DumOcrSettings.disable(disabled);
+        ParseContext custom = parsedWith(new DumOcrSettings(null, null, 300, null, null));
+
+        assertEquals(expected, defaults.get(PDFParserConfig.class).getMaxMainMemoryBytes());
+        assertEquals(expected, disabled.get(PDFParserConfig.class).getMaxMainMemoryBytes());
+        assertEquals(expected, custom.get(PDFParserConfig.class).getMaxMainMemoryBytes());
+        assertEquals(DumOcrSettings.maxImagePixels(Runtime.getRuntime().maxMemory()),
+                custom.get(PDFParserConfig.class).getPages().getRender().getMaxImagePixels());
+    }
+
+    @Test
     void eachSettingIsReadBackFromTheParseContext() {
         ParseContext context = parsedWith(new DumOcrSettings(true, "por+eng", 400, 50, 3.5f).validate());
 

@@ -18,14 +18,18 @@ package com.viglet.dumont.connector.commons.spi.structured.oaipmh;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.viglet.dumont.connector.commons.text.DumHeapExhaustions;
+
 /**
  * What one harvest's full-text reads came to (roadmap <strong>D384</strong>), for its run record: the
- * pages OCR read and in how many items, and the items that named a document and got no text from
- * it, which is what a scanned item looks like with OCR off.
+ * pages OCR read and in how many items, the items that named a document and got no text from it,
+ * which is what a scanned item looks like with OCR off, and the items whose read ran out of heap
+ * (D389).
  */
 final class DumFullTextTally {
 
     private final boolean ocrOn;
+    private final DumHeapExhaustions heapExhausted = new DumHeapExhaustions("item");
     private int ocrPages;
     private int ocrItems;
     private int emptyItems;
@@ -47,6 +51,11 @@ final class DumFullTextTally {
         emptyItems++;
     }
 
+    /** An item indexed without its full text because reading it ran out of heap (D389). */
+    void heapExhausted(String item) {
+        heapExhausted.add(item);
+    }
+
     synchronized List<String> notes() {
         List<String> notes = new ArrayList<>();
         if (ocrPages > 0) {
@@ -56,6 +65,7 @@ final class DumFullTextTally {
             notes.add("%d item(s) named a document but gave no text%s".formatted(emptyItems,
                     ocrOn ? "" : "; OCR is off, so a scanned one reads as empty"));
         }
+        heapExhausted.note().ifPresent(notes::add);
         return notes;
     }
 }

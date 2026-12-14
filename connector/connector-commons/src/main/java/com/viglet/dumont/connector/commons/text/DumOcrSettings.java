@@ -42,6 +42,8 @@ public record DumOcrSettings(Boolean inlineImages, String language, Integer dpi,
     public static final int MIN_DPI = 72;
     public static final int MAX_DPI = 1200;
 
+    private static final long MIB = 1024L * 1024;
+
     private static final Pattern LANGUAGE = Pattern.compile("[A-Za-z_]+(\\+[A-Za-z_]+)*");
 
     /** Whether nothing here differs from the defaults. */
@@ -87,11 +89,9 @@ public record DumOcrSettings(Boolean inlineImages, String language, Integer dpi,
      * OCR'd one by one; a scanned page still is, as a whole page.
      */
     public static void configureDefaults(ParseContext context) {
-        PDFParserConfig pdfConfig = new PDFParserConfig();
+        PDFParserConfig pdfConfig = boundedPdfConfig();
         pdfConfig.setExtractInlineImages(false);
-        OcrConfig ocr = new OcrConfig();
-        ocr.setStrategy(OcrConfig.Strategy.AUTO);
-        pdfConfig.setOcr(ocr);
+        pdfConfig.setOcr(boundedOcr());
         context.set(TesseractOCRConfig.class, new TesseractOCRConfig());
         context.set(PDFParserConfig.class, pdfConfig);
     }
@@ -102,7 +102,7 @@ public record DumOcrSettings(Boolean inlineImages, String language, Integer dpi,
      * on the host never changes what such a source indexes.
      */
     public static void disable(ParseContext context) {
-        PDFParserConfig pdfConfig = new PDFParserConfig();
+        PDFParserConfig pdfConfig = boundedPdfConfig();
         pdfConfig.setExtractInlineImages(false);
         OcrConfig ocr = new OcrConfig();
         ocr.setStrategy(OcrConfig.Strategy.NO_OCR);
@@ -111,6 +111,38 @@ public record DumOcrSettings(Boolean inlineImages, String language, Integer dpi,
         tesseract.setSkipOcr(true);
         context.set(TesseractOCRConfig.class, tesseract);
         context.set(PDFParserConfig.class, pdfConfig);
+    }
+
+    /**
+     * The most of one PDF PDFBox keeps in the heap before it spills to a scratch file (roadmap
+     * D389): a sixteenth of the heap, between 16 and 128 MiB. Tika's own default is 512 MiB, which
+     * is most of a small heap for one document.
+     */
+    static long maxMainMemoryBytes(long maxHeap) {
+        return Math.clamp(maxHeap / 16, 16L * MIB, 128L * MIB);
+    }
+
+    /**
+     * The largest page image rendered for OCR, in pixels (roadmap D389): a page that would render
+     * larger is skipped by Tika rather than drawn. A greyscale page costs about a byte a pixel and is
+     * drawn and encoded beside a copy, so the cap is a twenty-fourth of the heap, between 10 and 100
+     * million pixels: an A3 scan at 300 DPI (17.4 million) fits a 512 MiB heap (22 million).
+     */
+    static long maxImagePixels(long maxHeap) {
+        return Math.clamp(maxHeap / 24, 10_000_000L, 100_000_000L);
+    }
+
+    private static PDFParserConfig boundedPdfConfig() {
+        PDFParserConfig pdfConfig = new PDFParserConfig();
+        pdfConfig.setMaxMainMemoryBytes(maxMainMemoryBytes(Runtime.getRuntime().maxMemory()));
+        return pdfConfig;
+    }
+
+    private static OcrConfig boundedOcr() {
+        OcrConfig ocr = new OcrConfig();
+        ocr.setStrategy(OcrConfig.Strategy.AUTO);
+        ocr.setMaxImagePixels(maxImagePixels(Runtime.getRuntime().maxMemory()));
+        return ocr;
     }
 
     /** The defaults, then these settings over them: one parse's whole OCR setup. */
@@ -129,12 +161,11 @@ public record DumOcrSettings(Boolean inlineImages, String language, Integer dpi,
         }
         PDFParserConfig pdfConfig = context.get(PDFParserConfig.class);
         if (pdfConfig == null) {
-            pdfConfig = new PDFParserConfig();
+            pdfConfig = boundedPdfConfig();
             context.set(PDFParserConfig.class, pdfConfig);
         }
         pdfConfig.setExtractInlineImages(Boolean.TRUE.equals(inlineImages));
-        OcrConfig ocr = new OcrConfig();
-        ocr.setStrategy(OcrConfig.Strategy.AUTO);
+        OcrConfig ocr = boundedOcr();
         if (dpi != null) {
             ocr.setDpi(dpi);
         }

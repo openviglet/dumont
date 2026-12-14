@@ -127,8 +127,6 @@ This track has no remaining pending tasks.
 
 ## Track Y — OCR wherever a connector reads a file
 
-- 📋 **D389** (deps: —) **One scanned PDF's OCR exhausts the heap and ends the whole run, leaving every later item unread** — Turning OCR on breaks a deployment sized for text harvesting, and the run record does not say which item did it. → §LXII.6
-
 ## Non-goals (do NOT add as tasks)
 
 - General-purpose open-web crawling at breadth (Scrapy/Playwright-farm scope). Dumont
