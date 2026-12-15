@@ -171,13 +171,17 @@ e.g. `["educacao"]` or `["educacao", "noticias"]`.
 
 **What the gate should do.** Admit when the required key is an element of
 `viglet_clients` (a list, or a single string for robustness); when that claim is absent,
-fall back to today's `equals` on `viglet_client`. Same `access_denied` and message
-otherwise. No-op when the required client is blank, as today.
+fall back to today's `equals` on `viglet_client`. Same `access_denied` otherwise; the
+message names `viglet_clients` when that claim was the one read. No-op when the required
+client is blank, as today.
 
 **Tests.** Required `educacao`: list `["noticias","educacao"]` passes; list
 `["noticias"]` with `viglet_client=educacao` is denied (the list wins when present); no
 list and `viglet_client=educacao` passes; nothing at all is denied; blank required
 admits anything.
 
-**Workaround.** None. Turing files the same change as T1487; both gates should read the
-claim the same way.
+No test covers the gate today: these start `DumClientClaimGateTest`.
+
+**Order.** The fallback lets this ship before Cloud C216, changing nothing until the
+claim appears; Cloud C218's sign-in check needs it. Turing T1487 is the same change to
+`TurClientClaimGate`; both gates read the claim alike.
