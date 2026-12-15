@@ -47,9 +47,11 @@ public class DumOAuth2UserService extends DefaultOAuth2UserService {
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
         OAuth2User oAuth2User = super.loadUser(userRequest);
 
-        // Client Silos isolation (C051): reject a login whose viglet_client claim
-        // doesn't match this instance's dedicated client (no-op if unrestricted).
+        // Client Silos isolation (C051): reject a login whose viglet_clients list (or,
+        // without it, viglet_client) doesn't name this instance's dedicated client
+        // (no-op if unrestricted).
         DumClientClaimGate.enforce(dumAuthConfigProperties.getRequiredVigletClient(),
+                oAuth2User.getAttribute(DumClientClaimGate.VIGLET_CLIENTS_CLAIM),
                 oAuth2User.getAttribute(DumClientClaimGate.VIGLET_CLIENT_CLAIM));
 
         String username = oAuth2User.getAttribute(PREFERRED_USERNAME);

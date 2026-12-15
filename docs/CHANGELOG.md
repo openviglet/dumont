@@ -879,3 +879,4 @@
 
 ## Track Z — An instance dedicated to one client admits whom the client lists
 
+- **D390** — DumClientClaimGate admits a login whose viglet_clients list names the instance's key, falling back to viglet_client equality without the list; DumClientClaimGateTest covers both.

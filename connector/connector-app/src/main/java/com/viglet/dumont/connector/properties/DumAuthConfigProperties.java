@@ -41,7 +41,8 @@ public class DumAuthConfigProperties {
     /**
      * Client Silos isolation (Viglet Cloud C051). When set (e.g. {@code acme}),
      * this instance is a dedicated per-client silo and only admits logins/tokens
-     * whose {@code viglet_client} claim equals this value; any other client (or no
+     * whose {@code viglet_clients} claim lists this value or, when that claim is
+     * absent, whose {@code viglet_client} claim equals it; any other client (or no
      * claim) is rejected. Blank/unset (default) = shared instance, no restriction.
      * Env: {@code DUMONT_REQUIRED_VIGLET_CLIENT}.
      */
