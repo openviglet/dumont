@@ -153,3 +153,31 @@ a warning before anything is overwritten or removed.
 ## LXIII Track X: Source configuration moves between instances
 
 The source exchange (export, import, the first-start `export/` folder) reopened.
+
+## LXIV A dedicated instance reads the list of clients a person belongs to (Track Z) (D390)
+
+**Setup.** Viglet Cloud runs dedicated instances per client ("client silos"). Each one
+sets its required-client setting (`DUMONT_REQUIRED_VIGLET_CLIENT`,
+`DumAuthConfigProperties`), and `DumClientClaimGate.enforce(required, claim)` rejects
+the OAuth2 login with `access_denied` unless the token's `viglet_client` claim equals
+the key.
+
+**The limit.** The claim is one string, so a person has one client. A Viglet employee
+who must reach one client's silo has to be moved into that client's group, and from then
+on the console routes every product of that account to the silo instead of the shared
+instances. Viglet Cloud C216 keeps `viglet_client` unchanged and adds a `viglet_clients`
+claim: a JSON array with every `/clients/<key>` membership plus the e-mail-domain match,
+e.g. `["educacao"]` or `["educacao", "noticias"]`.
+
+**What the gate should do.** Admit when the required key is an element of
+`viglet_clients` (a list, or a single string for robustness); when that claim is absent,
+fall back to today's `equals` on `viglet_client`. Same `access_denied` and message
+otherwise. No-op when the required client is blank, as today.
+
+**Tests.** Required `educacao`: list `["noticias","educacao"]` passes; list
+`["noticias"]` with `viglet_client=educacao` is denied (the list wins when present); no
+list and `viglet_client=educacao` passes; nothing at all is denied; blank required
+admits anything.
+
+**Workaround.** None. Turing files the same change as T1487; both gates should read the
+claim the same way.
